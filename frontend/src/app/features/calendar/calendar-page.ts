@@ -17,6 +17,7 @@ import { calendarCopy } from './calendar-copy';
 import { addDates, businessToday, CalendarBlock, CalendarEvent, CalendarHold, CalendarProperty, calendarReasons,
   CalendarSummary, CalendarView, DateWindow, indicators, overlaps, validIsoDate } from './calendar-models';
 import { PropertyCalendar } from './property-calendar';
+import { LifecyclePanel } from '../bookings/lifecycle-panel';
 
 type Filter = { search: string; ownerId: string; bookingSource: string; reservationStatus: string; blockReason: string;
   includeCancelledReservations: boolean; includeCancelledBlocks: boolean; page: number };
@@ -33,7 +34,7 @@ function groupByProperty<T extends { propertyId: string }>(rows: T[]): Map<strin
 
 @Component({
   selector: 'hg-calendar-page', providers: [PortfolioContext],
-  imports: [FormsModule, RouterLink, LoadingSpinner, Modal, PageHeader, PropertyCalendar],
+  imports: [FormsModule, RouterLink, LoadingSpinner, Modal, PageHeader, PropertyCalendar, LifecyclePanel],
   templateUrl: './calendar-page.html', styleUrls: ['../properties/portfolio-page.scss', './calendar-page.scss'],
 })
 export class CalendarPage extends BookingPage {

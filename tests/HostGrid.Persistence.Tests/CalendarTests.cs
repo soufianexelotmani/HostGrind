@@ -7,6 +7,7 @@ using HostGrid.Api.Entities.System;
 using HostGrid.Api.Enums;
 using HostGrid.Api.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace HostGrid.Persistence.Tests;
 
@@ -245,16 +246,34 @@ public sealed partial class AuthenticationTests
         var guest = new Guest { Name = "Fictitious historical fixture", OrganizationId = manager.OrganizationId };
         context.Add(guest);
         await context.SaveChangesAsync(Token);
-        var reservation = new Reservation { OrganizationId = manager.OrganizationId, PropertyId = owner.PropertyId,
-            GuestId = guest.Id, Reference = "CALENDAR-REPLAY", CheckInDate = start.AddDays(-2), CheckOutDate = start,
-            Adults = 1, Source = BookingSource.Direct, RevenueInputMode = RevenueInputMode.NetDirect, NetPlatformRevenue = 20 };
-        context.Add(reservation);
-        await context.SaveChangesAsync(Token);
+        var reservationId = Guid.NewGuid();
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            SET QUOTED_IDENTIFIER ON;
+            INSERT INTO booking.Reservation (Id, OrganizationId, PropertyId, GuestId, Reference, Source,
+                CheckInDate, CheckOutDate, Adults, Children, RevenueInputMode, NetPlatformRevenue,
+                CommissionRateSnapshot, CommissionAmount, Status, PaymentStatus)
+            VALUES ({reservationId}, {manager.OrganizationId}, {owner.PropertyId}, {guest.Id}, 'CALENDAR-REPLAY', 2,
+                {start.AddDays(-2)}, {start}, 1, 0, 2, 20, 20, 4, 1, 0);
+            """, Token);
         await context.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO booking.CalendarBlock (Id, OrganizationId, PropertyId, StartDate, EndDate, Reason, Status)
             VALUES ({blockId}, {manager.OrganizationId}, {owner.PropertyId}, {start}, {end}, {original}, 0)
             """, Token);
 
+        var migrator = context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
+        await migrator.MigrateAsync("20261127161858_CalendarBlockLifecycle", Token);
+        var historyId = Guid.NewGuid();
+        var actorId = await context.Set<HostGrid.Api.Entities.Organization.OrganizationMember>()
+            .Where(member => member.Role == OrganizationRole.Manager).Select(member => member.UserId).SingleAsync(Token);
+        var recordedAt = start.AddDays(-2).ToDateTime(new TimeOnly(12, 0));
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO booking.ReservationStatusHistory (Id, OrganizationId, ReservationId, OldStatus, NewStatus, ActorId, ChangedAt)
+            VALUES ({historyId}, {manager.OrganizationId}, {reservationId}, 0, 1, {actorId}, {recordedAt});
+            INSERT INTO booking.ReservationPayment (OrganizationId, ReservationId, Amount, PaidOn, Receiver, Method)
+            VALUES ({manager.OrganizationId}, {reservationId}, 10, {start.AddDays(-2)}, 0, 0);
+            INSERT INTO booking.ReservationNight (OrganizationId, ReservationId, PropertyId, NightDate, NetAmount, CommissionAmount, CommissionRateSnapshot)
+            VALUES ({manager.OrganizationId}, {reservationId}, {owner.PropertyId}, {start.AddDays(-2)}, 10, 2, 20);
+            """, Token);
         await context.Database.MigrateAsync(Token);
         var block = await context.Set<CalendarBlock>().AsNoTracking().SingleAsync(row => row.Id == blockId, Token);
         Assert.Equal(original, block.Reason);
@@ -265,8 +284,22 @@ public sealed partial class AuthenticationTests
         Assert.Null(block.CreatedAt);
         Assert.Null(block.CancelledAt);
         Assert.Null(block.AvailabilityReleasedFrom);
-        Assert.Equal(20m, await context.Set<Reservation>().Where(row => row.Id == reservation.Id)
-            .Select(row => row.NetPlatformRevenue).SingleAsync(Token));
+        var reservation = await context.Set<Reservation>().AsNoTracking().SingleAsync(row => row.Id == reservationId, Token);
+        Assert.Equal(20m, reservation.NetPlatformRevenue);
+        Assert.Equal(20m, reservation.CommissionRateSnapshot);
+        Assert.Equal(4m, reservation.CommissionAmount);
+        Assert.Equal(owner.PropertyId, reservation.PropertyId);
+        Assert.Null(reservation.AvailabilityReleaseReason);
+        var history = await context.Set<ReservationStatusHistory>().AsNoTracking().SingleAsync(row => row.Id == historyId, Token);
+        Assert.Equal(recordedAt, history.ChangedAt);
+        Assert.Equal(actorId, history.ActorId);
+        Assert.Null(history.ActionCode);
+        Assert.Null(history.EffectiveAt);
+        Assert.Null(history.ReleasedFrom);
+        Assert.Equal(10m, await context.Set<ReservationPayment>().Where(row => row.ReservationId == reservationId)
+            .Select(row => row.Amount).SingleAsync(Token));
+        Assert.Equal(2m, await context.Set<ReservationNight>().Where(row => row.ReservationId == reservationId)
+            .Select(row => row.CommissionAmount).SingleAsync(Token));
     }
 
     [Fact]

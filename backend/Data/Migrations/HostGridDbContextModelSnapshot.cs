@@ -183,6 +183,10 @@ namespace HostGrid.Api.Data.Migrations
                     b.Property<short>("Adults")
                         .HasColumnType("smallint");
 
+                    b.Property<string>("AvailabilityReleaseReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<DateTime?>("AvailabilityReleasedAt")
                         .HasColumnType("datetime2");
 
@@ -642,10 +646,21 @@ namespace HostGrid.Api.Data.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasDefaultValueSql("NEWSEQUENTIALID()");
 
+                    b.Property<string>("AcknowledgedWarnings")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("ActionCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<Guid>("ActorId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("EffectiveAt")
                         .HasColumnType("datetime2");
 
                     b.Property<short>("NewStatus")
@@ -658,8 +673,19 @@ namespace HostGrid.Api.Data.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateOnly?>("ReleasedFrom")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("ReservationId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TimestampReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.HasKey("Id");
 
@@ -667,7 +693,7 @@ namespace HostGrid.Api.Data.Migrations
 
                     b.HasIndex("ActorId");
 
-                    b.HasIndex("OrganizationId", "ReservationId");
+                    b.HasIndex("OrganizationId", "ReservationId", "ChangedAt");
 
                     b.ToTable("ReservationStatusHistory", "booking", t =>
                         {

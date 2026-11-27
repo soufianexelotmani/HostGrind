@@ -13,7 +13,7 @@ namespace HostGrid.Api.Controllers;
 [Authorize]
 [Route("api/v1/organizations/{organizationId:guid}/reservations")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class ReservationsController(ReservationManagement reservations) : ControllerBase
+public sealed class ReservationsController(ReservationManagement reservations, ReservationLifecycle lifecycle) : ControllerBase
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -30,6 +30,73 @@ public sealed class ReservationsController(ReservationManagement reservations) :
 
     [HttpPut("{id:guid}")]
     public Task Update(Guid id, ReservationWrite input, CancellationToken token) => reservations.UpdateAsync(id, input, token);
+
+    [HttpPost("{id:guid}/confirm")]
+    public async Task<IActionResult> Confirm(Guid id, ConfirmReservation input, CancellationToken token)
+    {
+        await lifecycle.ConfirmAsync(id, input, token);
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/expire")]
+    public async Task<IActionResult> Expire(Guid id, ExpireReservation input, CancellationToken token)
+    {
+        await lifecycle.ExpireAsync(id, input, token);
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/check-in")]
+    public async Task<IActionResult> CheckIn(Guid id, RecordStayEvent input, CancellationToken token)
+    {
+        await lifecycle.CheckInAsync(id, input, token);
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/check-out")]
+    public async Task<IActionResult> CheckOut(Guid id, RecordStayEvent input, CancellationToken token)
+    {
+        await lifecycle.CheckOutAsync(id, input, token);
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/early-checkout")]
+    public async Task<IActionResult> EarlyCheckout(Guid id, EarlyDeparture input, CancellationToken token)
+    {
+        await lifecycle.EarlyCheckoutAsync(id, input, token);
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/release")]
+    public async Task<IActionResult> Release(Guid id, ReleaseReservationNights input, CancellationToken token)
+    {
+        await lifecycle.ReleaseAsync(id, input, token);
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/no-show")]
+    public async Task<IActionResult> NoShow(Guid id, DeclareNoShow input, CancellationToken token)
+    {
+        await lifecycle.NoShowAsync(id, input, token);
+        return NoContent();
+    }
+
+    [HttpGet("{id:guid}/lifecycle")]
+    public Task<ReservationLifecycleView> Lifecycle(Guid id, CancellationToken token) => lifecycle.GetAsync(id, token);
+
+    [HttpGet("{id:guid}/lifecycle/history")]
+    public Task<Page<ReservationLifecycleEvent>> LifecycleHistory(Guid id, CancellationToken token, int page = 1, int size = 10)
+        => lifecycle.HistoryAsync(id, page, size, token);
+
+    [HttpPost("{id:guid}/extension-preview")]
+    public Task<IReadOnlyList<AcceptedNight>> ExtensionPreview(Guid id, StayExtensionPreview input, CancellationToken token)
+        => lifecycle.PreviewExtensionAsync(id, input, token);
+
+    [HttpPost("{id:guid}/extend")]
+    public async Task<IActionResult> Extend(Guid id, ExtendReservation input, CancellationToken token)
+    {
+        await lifecycle.ExtendAsync(id, input, token);
+        return NoContent();
+    }
 
     [HttpPost("pricing-preview")]
     public Task<IReadOnlyList<AcceptedNight>> Preview(ReservationPreview input, CancellationToken token)

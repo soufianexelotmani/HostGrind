@@ -92,6 +92,7 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
             .IsUnique().HasFilter("[ExternalBookingId] IS NOT NULL")
             .HasDatabaseName("UX_Reservation_Organization_Source_ExternalBookingId");
         builder.HasIndex(entity => new { entity.OrganizationId, entity.PropertyId, entity.CheckInDate, entity.CheckOutDate });
+        builder.Property(entity => entity.AvailabilityReleaseReason).HasMaxLength(1000);
     }
 }
 
@@ -219,6 +220,12 @@ internal sealed class ReservationStatusHistoryConfiguration : IEntityTypeConfigu
         builder.HasOne<Organization>().WithMany()
             .HasForeignKey(entity => entity.OrganizationId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(entity => entity.ChangedAt).HasColumnType("datetime2");
+        builder.Property(entity => entity.ActionCode).HasMaxLength(40);
+        builder.Property(entity => entity.EffectiveAt).HasColumnType("datetime2");
+        builder.Property(entity => entity.Reason).HasMaxLength(1000);
+        builder.Property(entity => entity.AcknowledgedWarnings).HasMaxLength(250);
+        builder.Property(entity => entity.TimestampReason).HasMaxLength(1000);
+        builder.HasIndex(entity => new { entity.OrganizationId, entity.ReservationId, entity.ChangedAt });
         builder.HasOne<Reservation>().WithMany()
             .HasForeignKey(entity => new { entity.OrganizationId, entity.ReservationId })
             .HasPrincipalKey(entity => new { entity.OrganizationId, entity.Id }).OnDelete(DeleteBehavior.Restrict);

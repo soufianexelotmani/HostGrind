@@ -16,7 +16,7 @@ describe('reservation form', () => {
   let http: HttpTestingController;
   let historical: boolean;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     historical = false;
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
@@ -27,6 +27,7 @@ describe('reservation form', () => {
       provide: PortfolioContext, useValue: { organization: signal('org-1'), initialize: async () => {}, locale: 'en',
         label: (key: string) => key, choices: signal([]) },
     }] } });
+    await TestBed.compileComponents();
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => http.verify());

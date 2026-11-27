@@ -1,0 +1,66 @@
+import { expect, test } from '@playwright/test';
+import { login, screenshot } from './portfolio-fixtures';
+
+test('Manager confirms, checks in, extends and departs from a synthetic stay', async ({page, request}) => {
+  const email = process.env['HOSTGRID_E2E_MANAGER_EMAIL'];
+  const password = process.env['HOSTGRID_E2E_MANAGER_PASSWORD'];
+  const recovery = process.env['HOSTGRID_E2E_LIFECYCLE_MANAGER_RECOVERY_CODE'];
+  const property = process.env['HOSTGRID_E2E_BOOKING_PROPERTY'];
+  const captures = process.env['HOSTGRID_LIFECYCLE_SCREENSHOT_DIR'];
+  test.skip(!email || !password || !recovery || !property, 'Requires synthetic lifecycle fixtures.');
+  test.setTimeout(120_000);
+  const auth = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/mfa/verify'));
+  await login(page, email!, password!, recovery!);
+  const verified = await auth;
+  expect(verified.ok()).toBeTruthy();
+  const session = await verified.json();
+  const organization = session.user.memberships.find((item: {role: string}) => item.role === 'Manager').organizationId;
+  const path = `/api/v1/organizations/${organization}`;
+  const headers = {Authorization: `Bearer ${session.accessToken}`, 'X-HostGrid-CSRF':'1'};
+  const guest = await request.post(`${path}/guests`, {headers,data:{name:'Synthetic Lifecycle Guest'}});
+  expect(guest.status()).toBe(201);
+  const {id: guestId} = await guest.json();
+  const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Africa/Casablanca',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  function day(offset: number) {
+    const date = new Date(today + 'T00:00:00Z');
+    date.setUTCDate(date.getUTCDate() + offset);
+    return date.toISOString().slice(0,10);
+  }
+  const create = await request.post(`${path}/reservations`, {headers,data:{propertyId:property,guestId,
+    checkInDate:today,checkOutDate:day(2),adults:1,children:0,source:2,mode:2,confirm:false}});
+  expect(create.status()).toBe(201);
+  const {id} = await create.json();
+  await page.waitForURL('**/manager');
+  await page.goto(`/manager/reservations/${id}?organization=${organization}`);
+  const panel = page.locator('hg-lifecycle-panel');
+  const dialog = () => page.getByRole('dialog');
+  const apply = () => dialog().getByRole('button', {name:'Apply action'}).click();
+  await panel.getByRole('button',{name:'Confirm reservation',exact:true}).focus();
+  await page.keyboard.press('Enter');
+  await screenshot(page, 'phase64-pending-confirmation', captures);
+  await apply();
+  await panel.getByRole('button',{name:'Check in',exact:true}).click();
+  await screenshot(page, 'phase64-check-in', captures);
+  await apply();
+  await panel.getByRole('button',{name:'Extend stay',exact:true}).click();
+  await dialog().getByLabel('Reason',{exact:true}).fill('Synthetic extension');
+  await dialog().getByLabel('New checkout date').fill(day(3));
+  await dialog().getByRole('button',{name:'Check dates and pricing'}).click();
+  await dialog().getByLabel('I accept the additional nightly prices').check();
+  await screenshot(page, 'phase64-stay-extension', captures);
+  await apply();
+  await expect(dialog()).toBeHidden({timeout: 15000});
+  const extended = await request.get(`${path}/reservations/${id}`, {headers});
+  expect(extended.ok()).toBeTruthy();
+  expect((await extended.json()).summary.checkOutDate).toBe(day(3));
+  await panel.getByRole('button',{name:'Early checkout',exact:true}).click();
+  await dialog().getByLabel('Reason',{exact:true}).fill('Synthetic early departure');
+  await dialog().getByLabel('Availability decision').selectOption('release');
+  await dialog().getByLabel('First released night').fill(day(1));
+  await dialog().getByLabel('I acknowledge the warnings').check();
+  await screenshot(page, 'phase64-early-checkout', captures);
+  await apply();
+  await expect(panel.getByText('Actual departure',{exact:false})).toBeVisible();
+  await expect(panel.getByRole('listitem').filter({hasText:'Synthetic early departure'})).toBeVisible();
+  await screenshot(page, 'phase64-lifecycle-history', captures);
+});

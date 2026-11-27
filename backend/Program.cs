@@ -33,6 +33,12 @@ builder.Services.AddScoped(services => new CalendarManagement(services.GetRequir
     services.GetRequiredService<TimeProvider>()));
 builder.Services.AddScoped<ReservationPricing>();
 builder.Services.AddScoped<ReservationConfirmation>();
+builder.Services.AddScoped(services => new ReservationLifecycle(services.GetRequiredService<ReservationRepository>(),
+    services.GetRequiredService<AvailabilityTransactions>(), services.GetRequiredService<PropertyAvailability>(),
+    services.GetRequiredService<ReservationConfirmation>(), services.GetRequiredService<PortfolioAccess>(),
+    services.GetRequiredService<PortfolioAudit>(), services.GetRequiredService<TimeProvider>(),
+    services.GetRequiredService<ReservationPricing>(), services.GetRequiredService<PropertyPricing>(),
+    services.GetRequiredService<AuthenticationRepository>()));
 builder.Services.AddScoped<ReservationEvidence>();
 builder.Services.AddScoped(services => new ReservationManagement(services.GetRequiredService<ReservationRepository>(),
     services.GetRequiredService<AvailabilityTransactions>(), services.GetRequiredService<PropertyAvailability>(),

@@ -9,7 +9,7 @@ describe('calendar business dates', () => {
   });
 
   it('uses Casablanca rather than the browser time zone for the initial date', () => {
-    expect(businessToday(new Date('2026-11-26T23:30:00Z'))).toBe('2026-11-27');
+    expect(businessToday(new Date('2026-07-15T23:30:00Z'))).toBe('2026-07-16');
   });
 
   it('keeps same-day turnover available and catches cases spanning the visible range', () => {

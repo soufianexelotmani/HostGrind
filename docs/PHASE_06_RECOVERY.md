@@ -87,3 +87,29 @@ Completed milestones 6.3-A through 6.3-E. After recovery, matched the calendar's
 - `HostGridDb` contains eight migrations through `20261127161858_CalendarBlockLifecycle`. Both inspected row counts remain zero and EF reported no pending model changes. The final health run returned HTTP 200 for liveness and readiness directly and through the Angular proxy on the existing and isolated catalogs.
 - The final Angular production build was **429.63 kB** against the **500 kB** initial warning budget. Angular passed **34 of 34**. The final standard Edge run passed **11 of 11** in about 1 minute 42 seconds with rate limiting enabled. The separate benchmark run passed the calendar scenario and produced measurements and screenshots. It passed 10 of 11 overall before the booking fixture synchronization fix. npm and NuGet production audits reported zero vulnerable packages from their configured sources.
 - See the [API](CALENDAR_API.md), [block rules](CALENDAR_BLOCKS.md), [performance evidence](CALENDAR_MANAGEMENT.md#local-performance-measurements), and [UI guide and screenshots](CALENDAR_UI_GUIDE.md#synthetic-screenshots). Git whitespace and local documentation link checks passed. The working baseline is `3a6fe1c` plus the local 6.3 changes. Checkpoint 6.4 awaits explicit approval, and Owner-facing calendar UI remains in 6.6.
+
+## Checkpoint 6.4-A · Lifecycle state machine · 2026-11-27
+
+The approved starting commit is `315c68e`. The [checkpoint specification](PHASE_06_4_SPEC.md) is preserved verbatim. Added `ReservationLifecycleRules.cs` and `ReservationLifecycleRulesTests.cs`, and routed the existing confirmation transition through the rules. Locked restore and the backend build passed with zero warnings or errors. The focused test passed and enumerated every status and action combination. Milestone A needed no database change. Continue with the locked Pending confirmation and expiration actions in 6.4-B.
+
+The project owner clarified three policies. Check-in is blocked for Inactive or Archived properties and for Maintenance or Unavailable operational statuses. An overdue CheckedIn stay receives an operational warning while contractual availability remains authoritative. An external-platform extension with only a booking total or direct-net amount requires an explicitly entered incremental amount and accepted prices for the new nights.
+
+## Checkpoint 6.4 · Migration continuation · 2026-11-27
+
+Fixed `CalendarTests.cs` to seed the legacy reservation with parameterized SQL, explicitly upgrade to the eight-migration baseline, seed status history, payment and a financial night, and then apply the lifecycle migration. Build passed with zero warnings or errors and the disposable replay passed 1 of 1. The replay verified historical block details, reservation commission, tenant/property scope, status history, payment, and nightly commission allocation. Additional accepted-price and closed-ledger replay evidence remains open. Reviewed the forward SQL and applied `20261127175516_ReservationLifecycleHistory` to the existing development database. Verified nine applied migrations and no pending model changes.
+
+The final release and closed-period extension policies are recorded in the [checkpoint specification](PHASE_06_4_SPEC.md#approved-continuation-decisions). Next expand lifecycle SQL acceptance, verify protected extension handling, and complete the shared Angular workflow and final acceptance.
+
+Seven NoShow SQL cases passed, including release today, deferred effective release, retroactive and checkout-boundary rejection, retained holds, and post-stay declaration. The external incremental extension case passed, including a rejected mismatch leaving the rowversion unchanged and successful preservation of prior prices and the commission rate. These are focused results. Normal and late checkout, closed-ledger and race coverage, Angular integration, and full acceptance remain open. The [API notes](RESERVATION_LIFECYCLE_API.md) describe the current protected extension rejection path.
+
+## Checkpoint 6.4-B through 6.4-G · Verification continuation · 2026-11-27
+
+Additional lifecycle coverage was added in `ReservationLifecycleConcurrencyTests.cs`: concurrent check-in/check-out, early-arrival and property-status rejection, retained early-checkout hold release, extension overlap with reservations and calendar blocks, concurrent extensions, extension versus early checkout race, rollback after injected failure, concurrent confirmation/expiration, and calendar summary updates. The race assertion was corrected to account for which action commits. The focused Angular suite is 35/35 and the initial bundle measured 821.82 kB total (8.59 kB lazy property calendar, 308 B lazy lifecycle panel) against the 500 kB initial warning budget; the initial chunk remains under budget. Documentation now includes `RESERVATION_LIFECYCLE.md`, `CHECK_IN_CHECK_OUT.md`, `STAY_MODIFICATIONS.md` and `RESERVATION_LIFECYCLE_UI.md`. The backend full suite result is recorded in `docs/PROGRESS.md`.
+
+## Checkpoint 6.4 final acceptance · 2026-11-27
+
+- Backend: locked restore and build passed with zero warnings/errors. Full SQL suite passed 101/101 with zero skips (6 m 19 s). EF reports no pending model changes. HostGridDb retains nine migrations through `ReservationLifecycleHistory`; no reset performed.
+- Angular: `npm test -- --watch=false` passed 35/35. Production build initial chunk 430.15 kB under the 500 kB budget. npm audit found 0 vulnerabilities.
+- NuGet audit found 0 vulnerable packages. `git diff --check` passed (only CRLF warnings).
+- Playwright Edge: all 12 scenarios passed in one run (~1.7 m) with rate limiting enabled, including the lifecycle scenario. Five lifecycle screenshots captured: pending-confirmation, check-in, stay-extension, early-checkout, lifecycle-history.
+- Health: liveness and readiness returned HTTP 200 directly and through the Angular proxy during the run.

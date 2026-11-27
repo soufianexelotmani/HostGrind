@@ -88,6 +88,6 @@ public sealed class ReservationPricing(PropertyPricing pricing)
     private static ReservationNightPrice NewNight(DateOnly night, decimal amount, string source, Guid? rule, bool manual)
         => new() { Night = night, Amount = amount, Source = source, RuleId = rule, ManualOverride = manual };
 
-    private static bool Money(decimal amount) => amount is >= 0 and <= 9999999999999999.99m && decimal.Round(amount, 2) == amount;
+    internal static bool Money(decimal amount) => amount is >= 0 and <= 9999999999999999.99m && decimal.Round(amount, 2) == amount;
     private static SecurityRequestException Invalid(string message) => new(400, message, "reservation_pricing_invalid");
 }

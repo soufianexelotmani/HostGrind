@@ -125,30 +125,35 @@ public sealed class PropertyAvailability
             var current = await repository.Reservations.SingleOrDefaultAsync(row => row.Id == id, token)
                 ?? throw MissingReservation();
             Match(current, original.PropertyId, version);
-            var now = clock.GetUtcNow();
-            var earliest = BusinessDate(now);
-            if (current.Status == ReservationStatus.CheckedOut && current.ActualCheckOutAt is DateTime departure)
-            {
-                if (departure > now.UtcDateTime) throw InvalidRelease();
-                var departureDate = BusinessDate(new DateTimeOffset(departure, TimeSpan.Zero));
-                if (departureDate > earliest) earliest = departureDate;
-            }
-            else if (current.Status != ReservationStatus.NoShow || current.ActualCheckInAt is not null ||
-                current.CheckInDate > earliest)
-            {
-                throw InvalidRelease();
-            }
-
-            if (current.AvailabilityReleasedFrom is not null || firstReleasedNight < earliest ||
-                firstReleasedNight < current.CheckInDate || firstReleasedNight >= current.CheckOutDate)
-                throw InvalidRelease();
-            await ProtectDatesAsync(current.PropertyId, new(firstReleasedNight, current.CheckOutDate), token);
-
-            current.AvailabilityReleasedFrom = firstReleasedNight;
-            current.AvailabilityReleasedAt = now.UtcDateTime;
-            current.AvailabilityReleasedBy = access.Actor;
-            audit.Record("reservation_nights_released", "Reservation", id);
+            await ReleaseNightsAsync(current, firstReleasedNight, clock.GetUtcNow(), token);
         }, token);
+    }
+
+    internal async Task ReleaseNightsAsync(Reservation current, DateOnly firstReleasedNight, DateTimeOffset now,
+        CancellationToken token)
+    {
+        var earliest = BusinessDate(now);
+        if (current.Status == ReservationStatus.CheckedOut && current.ActualCheckOutAt is DateTime departure)
+        {
+            if (departure > now.UtcDateTime) throw InvalidRelease();
+            var departureDate = BusinessDate(new DateTimeOffset(departure, TimeSpan.Zero));
+            if (departureDate > earliest) earliest = departureDate;
+        }
+        else if (current.Status != ReservationStatus.NoShow || current.ActualCheckInAt is not null ||
+            current.CheckInDate > earliest)
+        {
+            throw InvalidRelease();
+        }
+
+        if (current.AvailabilityReleasedFrom is not null || firstReleasedNight < earliest ||
+            firstReleasedNight < current.CheckInDate || firstReleasedNight >= current.CheckOutDate)
+            throw InvalidRelease();
+        await ProtectDatesAsync(current.PropertyId, new(firstReleasedNight, current.CheckOutDate), token);
+
+        current.AvailabilityReleasedFrom = firstReleasedNight;
+        current.AvailabilityReleasedAt = now.UtcDateTime;
+        current.AvailabilityReleasedBy = access.Actor;
+        audit.Record("reservation_nights_released", "Reservation", current.Id);
     }
 
     private async Task<Reservation> FindReservationAsync(Guid id, CancellationToken token)
@@ -193,7 +198,7 @@ public sealed class PropertyAvailability
             throw new SecurityRequestException(409, "The requested dates overlap an existing booking or block.", conflict);
     }
 
-    private async Task<string?> ConflictAsync(Guid property, StayDates dates, Guid? reservation, Guid? block, CancellationToken token)
+    internal async Task<string?> ConflictAsync(Guid property, StayDates dates, Guid? reservation, Guid? block, CancellationToken token)
     {
         if (await repository.HasReservationAsync(property, dates, reservation, token)) return "booking_conflict";
         if (await repository.HasBlockAsync(property, dates, block, token)) return "calendar_block_conflict";

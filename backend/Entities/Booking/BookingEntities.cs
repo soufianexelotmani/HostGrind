@@ -54,6 +54,7 @@ public sealed class Reservation : ITenantEntity
     public DateOnly? AvailabilityReleasedFrom { get; set; }
     public DateTime? AvailabilityReleasedAt { get; set; }
     public Guid? AvailabilityReleasedBy { get; set; }
+    public string? AvailabilityReleaseReason { get; set; }
     public string? Notes { get; set; }
     public byte[] RowVersion { get; set; } = null!;
 }
@@ -130,6 +131,12 @@ public sealed class ReservationStatusHistory : ITenantEntity
     public ReservationStatus NewStatus { get; set; }
     public Guid ActorId { get; set; }
     public DateTime ChangedAt { get; set; }
+    public string? ActionCode { get; set; }
+    public DateTime? EffectiveAt { get; set; }
+    public string? Reason { get; set; }
+    public string? AcknowledgedWarnings { get; set; }
+    public string? TimestampReason { get; set; }
+    public DateOnly? ReleasedFrom { get; set; }
 }
 
 public sealed class CalendarBlock : ITenantEntity

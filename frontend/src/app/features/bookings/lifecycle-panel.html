@@ -1,0 +1,71 @@
+<section class="dashboard-panel grid gap-3">
+  <h2>{{ t('title') }}</h2>
+  @if (result()) { <p role="status">{{ t(result()) }}</p> }
+  @if (error() && !open()) { <p role="alert">{{ t(error()) }}</p><button type="button" class="hg-secondary" (click)="reload()">{{ t('reload') }}</button> }
+  @if (state(); as current) {
+    @if (current.actualCheckInAt; as arrival) { <p>{{ t('arrival') }} · {{ time(arrival) }}</p> }
+    @if (current.actualCheckOutAt; as departure) { <p>{{ t('departure') }} · {{ time(departure) }}</p> }
+    @if (current.releasedFrom) { <p>{{ t('releaseDate') }} · {{ current.releasedFrom }}</p> }
+    @for (warning of current.warnings; track warning) { <p>{{ t(warning) }}</p> }
+    <div class="actions">
+      @for (key of current.actions; track key) { <button type="button" class="hg-secondary" (click)="start(key)">{{ t(key) }}</button> }
+    </div>
+  } @else if (!error()) { <p role="status">{{ t('loading') }}</p> }
+  @if (history(); as entries) {
+    <h3>{{ t('history') }}</h3>
+    <ul>
+      @for (entry of entries.items; track entry.id) {
+        <li>{{ t(entry.action || 'legacy') }} · {{ time(entry.recordedAt) }}
+          @if (entry.effectiveAt && entry.effectiveAt !== entry.recordedAt) { · {{ time(entry.effectiveAt) }} }
+          @if (entry.reason) { · {{ entry.reason }} }
+        </li>
+      } @empty { <li>{{ t('empty') }}</li> }
+    </ul>
+    <div class="actions">
+      @if (entries.pageNumber > 1) { <button type="button" class="hg-secondary" (click)="loadHistory(entries.pageNumber - 1)">{{ t('previous') }}</button> }
+      @if (entries.pageNumber * entries.pageSize < entries.total) { <button type="button" class="hg-secondary" (click)="loadHistory(entries.pageNumber + 1)">{{ t('next') }}</button> }
+    </div>
+  }
+</section>
+
+<hg-modal [title]="t(action())" [(open)]="open">
+  <form class="grid gap-3" [formGroup]="form" (ngSubmit)="submit()">
+    @if (reservation(); as row) {
+      <p>{{ row.summary.reference }} · {{ row.summary.checkInDate }} – {{ row.summary.checkOutDate }}</p>
+      @if (action() === 'confirm') { <p>{{ t('currentNet') }} · {{ money(row.summary.netAmount) }}</p> }
+    }
+    @if (needsReason()) { <label>{{ t('reason') }}<textarea formControlName="reason" maxlength="1000" required></textarea></label> }
+    @if (recordTime()) {
+      <label>{{ t('actual') }}<input formControlName="actualAt" placeholder="2026-11-27T14:30:00+01:00"></label>
+      <label>{{ t('timestampReason') }}<input formControlName="timestampReason" maxlength="1000"></label>
+      @if (state()?.warnings?.length) {
+        @for (warning of state()?.warnings; track warning) { <p>{{ t(warning) }}</p> }
+        <label><span><input type="checkbox" formControlName="warnings"> {{ t('ack') }}</span></label>
+      }
+    }
+    @if (chooseRelease()) {
+      <label>{{ t('hold') }}<select formControlName="release" required>
+        <option value="">{{ t('choose') }}</option><option value="retain">{{ t('retain') }}</option>
+        @if ((state()?.businessDate ?? '') < (reservation()?.summary?.checkOutDate ?? '')) { <option value="release">{{ t('release') }}</option> }
+      </select></label>
+    }
+    @if (action() === 'release' || (chooseRelease() && form.controls.release.value === 'release')) {
+      <label>{{ t('releaseDate') }}<input type="date" formControlName="releaseDate" [min]="state()?.businessDate ?? ''" required></label>
+    }
+    @if (action() === 'extend') {
+      <label>{{ t('newCheckout') }}<input type="date" formControlName="checkout" required></label>
+      <button type="button" class="hg-secondary" [disabled]="busy()" (click)="preview()">{{ t('preview') }}</button>
+      @for (price of prices(); track price.night; let index = $index) {
+        <label>{{ price.night }}<input type="number" min="0" step="0.01" [value]="price.amount ?? ''" (input)="setPrice(index, $any($event.target).value)"></label>
+      }
+      @if (prices().length) {
+        <p>{{ t('additional') }} · {{ money(additionalTotal()) }}</p>
+        @if (reservation()?.summary?.source !== 2) { <label>{{ t('amount') }}<input type="number" min="0" step="0.01" formControlName="amount"></label> }
+        @if (reservation()?.mode === 0) { <label>{{ t('fees') }}<input type="number" min="0" step="0.01" formControlName="fees"></label> }
+        <label><span><input type="checkbox" formControlName="accepted"> {{ t('accept') }}</span></label>
+      }
+    }
+    @if (error()) { <p role="alert">{{ t(error()) }}</p> }
+    <button type="submit" class="portfolio-button" [disabled]="busy()">{{ t(busy() ? 'loading' : 'submit') }}</button>
+  </form>
+</hg-modal>

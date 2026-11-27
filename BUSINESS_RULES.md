@@ -52,6 +52,11 @@ Décisions approuvées au checkpoint 6.2
 
 La répartition des centimes résiduels attribue un centime à chaque nuit non renseignée, de la plus ancienne à la plus récente, après division en centimes entiers. Ce calcul décrit le prix accepté. Le montant de commission de réservation est arrondi au centime, à mi-distance en s'éloignant de zéro. Les règles d'allocation comptable restent au checkpoint financier. En historique, accepter uniquement les séjours terminés sur un bien Active, selon sa capacité actuelle, avec date réelle de confirmation et PDF privé conforme à la politique d'analyse. Une date connue sans heure reste une date.
 
+## Cycle de séjour (6.4)
+
+- Pour un NoShow ou un départ anticipé, le Manager choisit de maintenir la retenue ou de libérer les nuits à partir de la date métier Africa/Casablanca du jour ou d’une date admissible ultérieure avant le départ contractuel. Conserver les nuits écoulées, les dates contractuelles, les horaires réels et les données financières. Enregistrer le motif, la date d’effet, l’acteur et l’heure d’enregistrement dans la transaction protégée par le verrou du bien. Après la fin du séjour, un NoShow exige un motif et ne libère aucune nuit.
+- Une prolongation touchant un séjour avec des nuits clôturées est admise uniquement si les nuits ajoutées sont ouvertes et que les montants, allocations et commissions historiques restent intacts. Rejeter avec un conflit métier lorsque le modèle ne garantit pas cette préservation. Conserver le taux de commission initial et exiger l’acceptation explicite des nouveaux prix.
+
 ## Calendrier et blocages de dates (6.3)
 
 1. Le calendrier Manager s’ouvre sur une grille de 30 jours consécutifs, avec une ligne par bien et la date métier Africa/Casablanca comme point de départ.

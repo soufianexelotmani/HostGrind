@@ -12,10 +12,11 @@ import { PortfolioContext } from '../properties/portfolio-context';
 import { validIsoDate } from '../calendar/calendar-models';
 import { Guest, Night, payments, Reservation, Revision, sources, statuses } from './booking-models';
 import { BookingPage } from './booking-page';
+import { LifecyclePanel } from './lifecycle-panel';
 
 @Component({
   selector: 'hg-reservation-form', providers: [PortfolioContext],
-  imports: [RouterLink, ReactiveFormsModule, PageHeader, ErrorState, LoadingSpinner, Pagination, ConfirmationDialog],
+  imports: [RouterLink, ReactiveFormsModule, PageHeader, ErrorState, LoadingSpinner, Pagination, ConfirmationDialog, LifecyclePanel],
   styleUrl: '../properties/portfolio-page.scss', templateUrl: './reservation-form.html',
 })
 export class ReservationForm extends BookingPage {
@@ -214,6 +215,8 @@ export class ReservationForm extends BookingPage {
     this.problem.set('invalid_date_range');
     return false;
   }
+
+  protected refreshLifecycle(): void { void this.load(); }
 
   private async load(): Promise<void> {
     if (this.id) {

@@ -25,6 +25,8 @@ internal sealed class SecurityExceptionHandler(IProblemDetailsService problems) 
         var problem = new ProblemDetails { Status = security.Status, Title = security.Message };
         if (security.Code is not null)
             problem.Extensions["code"] = security.Code;
+        if (security.Warnings is not null)
+            problem.Extensions["warnings"] = security.Warnings;
         await problems.WriteAsync(new ProblemDetailsContext
         {
             HttpContext = http,

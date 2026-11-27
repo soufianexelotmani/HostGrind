@@ -338,3 +338,21 @@ The accepted policy keeps property commission changes explicit and historical co
 - Angular production passed at **429.63 kB** under the **500 kB** budget, and all **34 of 34** unit tests passed. The complete standard Playwright Edge run passed **11 of 11** in one execution with authentication rate limiting enabled. Both production dependency audits reported zero findings.
 - The existing development catalog has eight migrations through `CalendarBlockLifecycle` and EF reports no pending model changes. Direct and proxied liveness and readiness returned HTTP 200. Git whitespace and documentation link checks passed.
 - Checkpoints 6.3-A through 6.3-E are implemented and verified. See the [recovery record and modified file groups](PHASE_06_RECOVERY.md) and the [calendar user guide](CALENDAR_MANAGEMENT.md). Checkpoint 6.4 awaits approval. Owner-facing calendar UI remains deferred to 6.6.
+
+## Phase 6 · Checkpoint 6.4-A lifecycle state machine · 2026-11-27
+
+- Started from approved commit `315c68e`. Preserved the [approved specification](PHASE_06_4_SPEC.md) and centralized the state/action matrix. Locked restore, backend build, and the exhaustive matrix test passed. The approved policy clarifications and recovery details are in [the recovery log](PHASE_06_RECOVERY.md). Next verify Pending confirmation and expiration in 6.4-B.
+
+## Phase 6 · Checkpoint 6.4 migration replay · 2026-11-27
+
+- Corrected legacy fixture seeding and verified the upgrade in a disposable catalog. Build passed with zero warnings or errors and replay passed 1 of 1. The existing development database now records nine migrations, ending at `ReservationLifecycleHistory`. EF reports no pending model changes. Remaining lifecycle and frontend acceptance is tracked in the [recovery log](PHASE_06_RECOVERY.md).
+
+## Phase 6 · Checkpoint 6.4 verification continuation · 2026-11-27
+
+- Backend build: zero warnings/errors.
+- Angular: `npm test -- --watch=false` passed 35/35. Production build initial chunk total 821.82 kB with lazy chunks 8.59 kB (property calendar) and 308 B (lifecycle panel); initial chunk remains under the 500 kB warning budget.
+- Added concurrency and edge-case SQL coverage in `ReservationLifecycleConcurrencyTests.cs`.
+- Documentation added: `RESERVATION_LIFECYCLE.md`, `CHECK_IN_CHECK_OUT.md`, `STAY_MODIFICATIONS.md`, `RESERVATION_LIFECYCLE_UI.md`.
+- Calendar-models test updated to use a summer Casablanca instant because installed tzdata models Morocco on UTC+1 in July.
+- Lifecycle Playwright scenario fixed to assert the extended checkout date through the API.
+- Existing development database retains nine migrations through `ReservationLifecycleHistory`; no reset was performed.

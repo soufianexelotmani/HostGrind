@@ -120,6 +120,11 @@
       <h3>{{ event.title }}</h3>
       <p>{{ date(event.startDate) }} – {{ date(event.endDate) }}</p>
       @if (event.reservation; as reservation) {
+        @if (previewOpen() && reservation.canViewDetails) {
+          @defer (on immediate) {
+            <hg-lifecycle-panel [organization]="organization" [reservationId]="reservation.id" (changed)="refresh()" />
+          }
+        }
         <p>{{ t(sources[reservation.source]) }} @if (reservation.guestName) { · {{ reservation.guestName }} }</p>
         @if (reservation.paymentStatus !== null) { <p>{{ paymentLabel(reservation.paymentStatus) }}</p> }
         @if (reservation.canViewDetails) {

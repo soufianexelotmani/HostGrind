@@ -24,7 +24,7 @@ public sealed class ReservationConfirmation(PortfolioRepository portfolio, Authe
         reservation.ConfirmationDate = day;
         reservation.ConfirmedAt = now.UtcDateTime;
         reservation.ConfirmedBy = access.Actor;
-        reservation.Status = ReservationStatus.Confirmed;
+        reservation.Status = ReservationLifecycleRules.Next(reservation.Status, ReservationAction.Confirm);
         audit.Record("reservation_confirmed", "Reservation", reservation.Id);
     }
 
