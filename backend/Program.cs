@@ -40,6 +40,30 @@ builder.Services.AddScoped(services => new ReservationLifecycle(services.GetRequ
     services.GetRequiredService<ReservationPricing>(), services.GetRequiredService<PropertyPricing>(),
     services.GetRequiredService<AuthenticationRepository>()));
 builder.Services.AddScoped<ReservationEvidence>();
+builder.Services.AddScoped<FinancialEvidence>();
+builder.Services.AddScoped(services => new PaymentManagement(
+    services.GetRequiredService<ReservationRepository>(),
+    services.GetRequiredService<AuthenticationRepository>(),
+    services.GetRequiredService<PortfolioAccess>(),
+    services.GetRequiredService<PortfolioAudit>(),
+    services.GetRequiredService<FinancialEvidence>(),
+    services.GetRequiredService<TimeProvider>(), services.GetRequiredService<PortfolioRepository>()));
+builder.Services.AddScoped(services => new CancellationManagement(
+    services.GetRequiredService<ReservationRepository>(),
+    services.GetRequiredService<AvailabilityTransactions>(),
+    services.GetRequiredService<PropertyAvailability>(),
+    services.GetRequiredService<AuthenticationRepository>(),
+    services.GetRequiredService<PortfolioRepository>(),
+    services.GetRequiredService<PortfolioAccess>(),
+    services.GetRequiredService<PortfolioAudit>(),
+    services.GetRequiredService<TimeProvider>()));
+builder.Services.AddScoped(services => new RefundManagement(
+    services.GetRequiredService<ReservationRepository>(),
+    services.GetRequiredService<AuthenticationRepository>(),
+    services.GetRequiredService<PortfolioAccess>(),
+    services.GetRequiredService<PortfolioAudit>(),
+    services.GetRequiredService<FinancialEvidence>(),
+    services.GetRequiredService<TimeProvider>(), services.GetRequiredService<PortfolioRepository>()));
 builder.Services.AddScoped(services => new ReservationManagement(services.GetRequiredService<ReservationRepository>(),
     services.GetRequiredService<AvailabilityTransactions>(), services.GetRequiredService<PropertyAvailability>(),
     services.GetRequiredService<PortfolioAccess>(), services.GetRequiredService<PortfolioAudit>(),
@@ -56,7 +80,8 @@ builder.Services.AddScoped<PropertyConfigurationService>();
 builder.Services.AddScoped<PropertyPricing>();
 builder.Services.AddScoped<PropertyFiles>();
 builder.Services.AddOptions<AvailabilityOptions>().BindConfiguration("Availability")
-    .Validate(options => options.LockTimeoutMilliseconds is >= 1 and <= 15000).ValidateOnStart();
+    .Validate(options => options.LockTimeoutMilliseconds is >= 1 and <= 15000 &&
+        options.FinancialLockTimeoutMilliseconds is >= 1 and <= 15000).ValidateOnStart();
 builder.Services.AddScoped<AvailabilityRepository>();
 builder.Services.AddScoped<AvailabilityTransactions>();
 builder.Services.AddScoped(services => new CalendarBlockManagement(services.GetRequiredService<AvailabilityRepository>(),

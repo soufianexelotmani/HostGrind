@@ -1389,7 +1389,8 @@ public sealed partial class AuthenticationTests(SqlServerFixture database) : ICl
 
     private sealed class Application(string connection, bool expiredLinks = false, bool allowUnscanned = true,
         string? storageRoot = null, bool failFileSave = false, IInterceptor[]? bookingInterceptors = null,
-        int? availabilityLockTimeout = null, bool retryAvailability = false) : WebApplicationFactory<Program>
+        int? availabilityLockTimeout = null, bool retryAvailability = false, long? documentBytes = null,
+        int? financialLockTimeout = null) : WebApplicationFactory<Program>
     {
         public byte[] Key { get; } = RandomNumberGenerator.GetBytes(32);
         public TestEmail Email { get; } = new();
@@ -1408,6 +1409,10 @@ public sealed partial class AuthenticationTests(SqlServerFixture database) : ICl
                 };
                 if (availabilityLockTimeout is int milliseconds)
                     settings["Availability:LockTimeoutMilliseconds"] = milliseconds.ToString();
+                if (financialLockTimeout is int financialMilliseconds)
+                    settings["Availability:FinancialLockTimeoutMilliseconds"] = financialMilliseconds.ToString();
+                if (documentBytes is long bytes)
+                    settings["PropertyStorage:DocumentBytes"] = bytes.ToString();
                 config.AddInMemoryCollection(settings);
             });
             builder.ConfigureTestServices(services =>

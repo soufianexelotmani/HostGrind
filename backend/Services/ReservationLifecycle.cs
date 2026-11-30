@@ -43,6 +43,7 @@ public sealed class ReservationLifecycle
                 (row.Status == ReservationStatus.NoShow || row.ActualCheckOutAt is not null),
             ReservationAction.Extend => property.Status == PropertyStatus.Active && day <= row.CheckOutDate &&
                 row.CommissionRateSnapshot is not null,
+            ReservationAction.Cancel => property.Status == PropertyStatus.Active,
             _ => true
         }).Select(ActionName).ToArray();
         IReadOnlyList<string> warnings = row.Status switch
@@ -104,6 +105,7 @@ public sealed class ReservationLifecycle
             if (firstRemainingNight < row.CheckOutDate)
                 await availability.ProtectDatesAsync(row.PropertyId, new(firstRemainingNight, row.CheckOutDate), token);
             row.Status = ReservationLifecycleRules.Next(row.Status, ReservationAction.Expire);
+            await RefreshPaymentStatusAsync(row, 0m, token);
             repository.Database.Add(new ReservationCancellation { OrganizationId = row.OrganizationId, ReservationId = row.Id,
                 Reason = "PendingExpired", CancelledAt = now.UtcDateTime, RetainedFee = 0 });
             RecordTransition(row, ReservationStatus.Pending, "pending_expired", now.UtcDateTime, now.UtcDateTime,
@@ -222,7 +224,6 @@ public sealed class ReservationLifecycle
                 throw new SecurityRequestException(400, "The incremental amount and fees must match the accepted pricing basis.",
                     "reservation_extension_amount_invalid");
 
-            await locks.LockResourceAsync("property:" + property.Id, token);
             var prior = await ValidateAcceptedPricesAsync(row, token);
             var write = new ReservationWrite(row.PropertyId, row.GuestId, row.Source, row.ExternalBookingId, row.CheckInDate,
                 request.NewCheckOutDate, row.Adults, row.Children, row.RevenueInputMode,
@@ -236,6 +237,7 @@ public sealed class ReservationLifecycle
             row.PlatformFees = revision.PlatformFees;
             row.NetPlatformRevenue = revision.NetAmount;
             ReservationConfirmation.RecordAmount(row);
+            await RefreshPaymentStatusAsync(row, revision.GrossAmount, token);
             revision.OrganizationId = row.OrganizationId;
             revision.ReservationId = row.Id;
             revision.Number = prior.Number + 1;
@@ -327,6 +329,12 @@ public sealed class ReservationLifecycle
             ?? throw Missing();
         await transactions.ExecuteAsync([propertyId], async properties =>
         {
+            if (action is ReservationAction.Confirm or ReservationAction.Extend or ReservationAction.Expire)
+            {
+                await locks.LockResourceAsync("property:" + propertyId, token);
+                await locks.LockFinancialAsync(id, token);
+                await repository.Database.Entry(properties[propertyId]).ReloadAsync(token);
+            }
             var row = await repository.Reservations.SingleOrDefaultAsync(item => item.Id == id, token) ?? throw Missing();
             if (row.PropertyId != propertyId || version is not { Length: 8 } || !row.RowVersion.SequenceEqual(version))
                 throw AvailabilityTransactions.Stale();
@@ -335,6 +343,15 @@ public sealed class ReservationLifecycle
             if (row.Status != next) throw new InvalidOperationException("The lifecycle action did not apply its transition.");
             row.UpdatedAt = clock.GetUtcNow().UtcDateTime;
         }, token);
+    }
+
+    private async Task RefreshPaymentStatusAsync(Reservation row, decimal? entitlement, CancellationToken token)
+    {
+        var payments = await repository.Database.Set<ReservationPayment>()
+            .Where(p => p.ReservationId == row.Id && !p.IsReversed).SumAsync(p => p.Amount, token);
+        var refunds = await repository.Database.Set<ReservationRefund>()
+            .Where(r => r.ReservationId == row.Id && !r.IsReversed).SumAsync(r => r.Amount, token);
+        row.PaymentStatus = FinancialPaymentStatus.Derive(entitlement, payments, refunds);
     }
 
     private async Task<ReservationPriceRevision> ValidateAcceptedPricesAsync(Reservation row, CancellationToken token)

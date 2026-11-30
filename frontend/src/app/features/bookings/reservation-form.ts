@@ -13,10 +13,11 @@ import { validIsoDate } from '../calendar/calendar-models';
 import { Guest, Night, payments, Reservation, Revision, sources, statuses } from './booking-models';
 import { BookingPage } from './booking-page';
 import { LifecyclePanel } from './lifecycle-panel';
+import { FinancialPanel } from './financial-panel';
 
 @Component({
   selector: 'hg-reservation-form', providers: [PortfolioContext],
-  imports: [RouterLink, ReactiveFormsModule, PageHeader, ErrorState, LoadingSpinner, Pagination, ConfirmationDialog, LifecyclePanel],
+  imports: [RouterLink, ReactiveFormsModule, PageHeader, ErrorState, LoadingSpinner, Pagination, ConfirmationDialog, LifecyclePanel, FinancialPanel],
   styleUrl: '../properties/portfolio-page.scss', templateUrl: './reservation-form.html',
 })
 export class ReservationForm extends BookingPage {

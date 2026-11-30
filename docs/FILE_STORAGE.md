@@ -25,6 +25,16 @@ Photos accept JPEG (`.jpg` and `.jpeg`), PNG and WebP. The API checks extension,
 - Archive hides the association and keeps its SQL row and bytes. An archived property is read-only for file changes. A document linked to a contract cannot be archived. The attachment lookup selects an active, readable document in the same property under the existing contract lock.
 - The registered fallback scanner keeps files quarantined. Production downloads and covers require clean files. Development can view quarantined files with the configured exception. A rejected scan refuses the upload. Production requires a real scanner and a process that records results for quarantined files. Antivirus effectiveness and scanner deployment remain open.
 
+## Financial evidence
+
+Payment and refund evidence reuses the same `StoredFile` metadata, private storage provider and scanner pipeline as property documents. The routes are `/api/v1/organizations/{organizationId}/reservations/{id}/payments/{paymentId}/evidence` and `.../refunds/{refundId}/evidence`. POST accepts one multipart `file` field; GET streams the PDF.
+
+- Only PDF files are accepted (`%PDF-` signature), subject to `PropertyStorage__DocumentBytes` and the same filename, scan and quarantine rules as other private documents.
+- Financial evidence is organization- and reservation-scoped. `PaymentWrite`/`RefundWrite` may reference an existing readable, non-archived `StoredFile` from the same organization; it cannot already be attached to another payment or refund.
+- Managers upload and download. Owners can download evidence only for reservations on their own properties and cannot upload. Foreign tenants and other Owners are rejected before any bytes are streamed.
+- Attaching evidence does not alter amounts, commission or settlement figures, and original evidence stays attached when a payment or refund is reversed or corrected.
+- Responses expose the `StoredFile` identifier, display name, media type, size, upload time, uploader, scan status and readability. Storage keys and physical paths remain backend-only. Downloads use `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
+
 ## Failure handling and backups
 
 A failed write leaves no committed SQL metadata. The local provider removes incomplete staging files when possible. A failed metadata write triggers blob cleanup. An uncertain commit retains the bytes so a committed row can still be downloaded. The read-only inventory reports unmatched files older than 24 hours, stale staging files and SQL records with missing local blobs. It includes archived files in its reference check.

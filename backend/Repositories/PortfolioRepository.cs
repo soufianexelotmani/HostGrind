@@ -23,6 +23,14 @@ public sealed class PortfolioRepository(HostGridDbContext database, IOptions<Pro
 
     internal readonly record struct ContractPeriod(DateOnly Start, DateOnly? End);
 
+    internal async Task RequireOpenCashDateAsync(Guid propertyId, DateOnly date, CancellationToken token)
+    {
+        if (await database.Set<MonthlyClosure>().AnyAsync(row => row.PropertyId == propertyId &&
+            row.Status == ClosureStatus.Closed && row.Year == date.Year && row.Month == date.Month, token))
+            throw new HostGrid.Api.Security.SecurityRequestException(409, "This change affects a closed financial period.",
+                "financial_period_closed");
+    }
+
     internal Task<bool> HasClosedPeriodAsync(Guid propertyId, ContractPeriod period, CancellationToken token)
     {
         var firstYear = (short)period.Start.Year;

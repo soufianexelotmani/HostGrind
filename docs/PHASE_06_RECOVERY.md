@@ -106,10 +106,179 @@ Seven NoShow SQL cases passed, including release today, deferred effective relea
 
 Additional lifecycle coverage was added in `ReservationLifecycleConcurrencyTests.cs`: concurrent check-in/check-out, early-arrival and property-status rejection, retained early-checkout hold release, extension overlap with reservations and calendar blocks, concurrent extensions, extension versus early checkout race, rollback after injected failure, concurrent confirmation/expiration, and calendar summary updates. The race assertion was corrected to account for which action commits. The focused Angular suite is 35/35 and the initial bundle measured 821.82 kB total (8.59 kB lazy property calendar, 308 B lazy lifecycle panel) against the 500 kB initial warning budget; the initial chunk remains under budget. Documentation now includes `RESERVATION_LIFECYCLE.md`, `CHECK_IN_CHECK_OUT.md`, `STAY_MODIFICATIONS.md` and `RESERVATION_LIFECYCLE_UI.md`. The backend full suite result is recorded in `docs/PROGRESS.md`.
 
+## Checkpoint 6.5.2-C.4 · Private financial evidence · 2026-11-28
+
+Implemented optional private evidence for payments and refunds without adding a second storage system or schema change. `ReservationEvidence` now exposes a financial staging path; the new `FinancialEvidence` service validates references, attaches and downloads files, and is injected into `PaymentManagement`, `RefundManagement` and `ReservationsController`. Payment/refund creation and correction reject evidence from another tenant, archived files, unreadable scans and files already attached to another record. Attach is one-time per payment/refund, rejects reversed records and runs under the existing property then `reservation-financial:{id}` locks. Owners can download evidence on their own properties but cannot upload; other Owners receive 404 and foreign tenants are rejected before the handler. Amounts, commission and financial summaries are unchanged by evidence attachment, and reversed/corrected records retain their original evidence. Audit entries: `payment_evidence_attached`, `refund_evidence_attached`.
+
+Tests: added `FinancialEvidenceAuthorizationEnforced` and `FinancialEvidenceValidationEnforced`; strengthened `FinancialCrossTenantAccessRejected`, `FinancialOwnerReadOnlyEnforced` and `FinancialCrossReservationReferencesRejected` with reversal/correction denials, Owner payment/refund history reads, cross-tenant evidence references, reuse rejection and no-side-effect assertions. Backend build 0 warnings/0 errors. Full SQL suite **129/129 passed, 0 skipped** (7 m 4 s). EF reports no pending model changes; 13 migrations remain applied. `git diff --check` passed with only LF/CRLF conversion warnings. No commit, push, deployment or real payment provisioning was performed.
+
+Modified/added files: `backend/Services/FinancialEvidence.cs` (new), `backend/Services/ReservationEvidence.cs`, `backend/Services/PaymentManagement.cs`, `backend/Services/RefundManagement.cs`, `backend/Controllers/ReservationsController.cs`, `backend/Program.cs`, `tests/HostGrid.Persistence.Tests/ReservationFinancialTests.cs`, `tests/HostGrid.Persistence.Tests/AuthenticationTests.cs` (test-only `DocumentBytes` option), `docs/PHASE_06_5_2_FINANCIAL_SECURITY.md`, `docs/FILE_STORAGE.md`, `docs/PHASE_06_RECOVERY.md`, `docs/PROGRESS.md`.
+
+Remaining: Angular financial/evidence UI, Playwright evidence scenarios, screenshots, performance, lock-timeout and independent-reservation concurrency coverage, full migration replay.
+
+## Checkpoint 6.5.2-D · Database migration replay and legacy upgrade verification · 2026-11-28
+
+Checkpoint 6.5.2-D completed the database migration verification opened at Checkpoint 6.5.2-C.4. Added `tests/HostGrid.Persistence.Tests/MigrationReplayTests.cs` with two SQL Server integration tests on disposable catalogs.
+
+- `FinancialMigrationsFreshReplay`: fresh catalog, `MigrateAsync()` from empty, exactly 13 applied migrations ending at `20261128131537_FinancialIdempotencyIndex`, no pending migrations, module schemas, financial tables and columns, foreign keys, check constraints, filtered unique idempotency indexes and closure triggers verified, representative financial writes accepted and rejected (duplicate idempotency 2601/2627, cross-tenant FK 547, invalid amount 547).
+- `FinancialMigrationsLegacyUpgrade`: catalog migrated only to baseline `20261127175516_ReservationLifecycleHistory`, legacy rows inserted through raw SQL on baseline-only columns, pre-upgrade values captured, four remaining financial migrations applied, original identifiers/ownership/amounts/commission/nightly/closure values preserved and new metadata initialized per approved defaults.
+
+Final results: backend build 0 warnings/0 errors; full SQL suite **131/131 passed, 0 skipped** (6 m 20 s); EF reports no pending model changes; `git diff --check` passed with only LF/CRLF conversion warnings; no commit, push, deployment or real payment provisioning.
+
+Modified/added files: `tests/HostGrid.Persistence.Tests/MigrationReplayTests.cs` (new), `docs/PHASE_06_5_2_MIGRATION_VERIFICATION.md` (new), `docs/PHASE_06_RECOVERY.md` and `docs/PROGRESS.md`.
+
+Remaining: final backend acceptance, Angular financial/evidence UI, Playwright evidence scenarios, screenshots, performance, lock-timeout and independent-reservation concurrency coverage, final Phase 7 settlement acceptance.
+
+## Checkpoint 6.5.1 · Financial concurrency & idempotency · 2026-11-28 (final targeted correction complete)
+
+Reversal and correction now acquire the reservation-financial lock. Full idempotency validation (all fields) verified. Cancellation retry safety verified. Idempotency index migration (13th). Full suite 112/112. Remaining: closed-period/security verification (6.5.2), Angular UI, E2E, docs, screenshots, performance.
+
+## Checkpoint 6.5.2-B.2 · Refund vs correction & duplicate reversal · 2026-11-28
+
+Added 2 concurrency tests. Full suite 118/118. Backend 0/0.
+
+## Checkpoint 6.5.2-B.4 · Financial locking hardening & atomic rollback · 2026-11-28
+
+Added reservation-financial lock to revision, confirmation, extension. Added FinancialPaymentCorrectionAtomicRollback test. Full suite 121/121.
+
+## Checkpoint 6.5.2-C · Financial security tests · 2026-11-28 (finalized)
+
+Added FinancialCrossReservationReferencesRejected test. Full suite 127/127.
+
+## Checkpoint 6.5.2-C · Financial security tests · 2026-11-28 (complete)
+
+Added FinancialCrossTenantAccessRejected (extended) and FinancialOwnerReadOnlyEnforced tests. Owner read access enabled on financial summary/payments/refunds (read-only). Full suite 126/126.
+
+## Checkpoint 6.5.2-C · Financial security tests · 2026-11-28
+
+Added FinancialCrossTenantAccessRejected test. Full suite 125/125.
+
+## Checkpoint 6.5.2-B.5 · Final concurrency & idempotency verification · 2026-11-28
+
+Added 3 tests (cancellation vs confirmation, cancellation vs check-in, stale rowversion idempotency). Full suite 124/124. Backend 0/0.
+
+## Checkpoint 6.5.2-B.3 · Refund vs cancellation & payment vs revision · 2026-11-28
+
+Added 2 concurrency tests. Full suite 120/120.
+
+## Checkpoint 6.5.2-B · Cross-operation financial concurrency · 2026-11-28
+
+Added FinancialPaymentVersusCancellation test. Full suite 116/116. Backend 0/0.
+
+## Checkpoint 6.5.2-A · Closed-period financial protection tests · 2026-11-28
+
+Added 5 closed-period SQL tests (ClosedPeriodCancellationRejected, OpenPeriodCancellationSucceeds, ClosedPeriodPaymentAllowedAppendOnly, plus 2 more). All pass. Full suite 115/115. Cancellation closed-period guard verified. See PHASE_06_5_2_FINANCIAL_SECURITY.md.
+
+## Checkpoint 6.5.2 · Financial security & closed periods · 2026-11-28
+
+Completed closed-period protection for cancellation (financial_period_closed). Added financial authorization matrix and security documentation. Created PHASE_06_5_2_FINANCIAL_SECURITY.md. Full suite 112/112. Backend build 0/0.
+
+## Checkpoint 6.5.1 · Financial concurrency & idempotency · 2026-11-28 (hotfix complete)
+
+Completed idempotency index migration (13th migration), full idempotency validation (all fields), cancellation retry safety, and two additional SQL tests (concurrent refunds, cancellation retry). Full suite 111/111. See [PHASE_06_5_1_CONCURRENCY.md](PHASE_06_5_1_CONCURRENCY.md).
+
+## Checkpoint 6.5.1 · Financial concurrency & idempotency · 2026-11-28
+
+Completed financial concurrency and idempotency sub-checkpoint. Added reservation-level financial lock to PaymentManagement and RefundManagement. Added IdempotencyKey to ReservationPayment/ReservationRefund with additive migration `FinancialIdempotencyKey` (12th migration). Two new SQL tests pass. Full suite 109/109. See [PHASE_06_5_1_CONCURRENCY.md](PHASE_06_5_1_CONCURRENCY.md).
+
+## Checkpoint 6.5-E · Financial tests and concurrency · 2026-11-28
+
+Added `ReservationFinancialTests.cs` with 7 SQL integration tests: payment partial/full status derivation, reversal, mandatory reference scenario B (cancellation + refunds), availability release, excessive refund rejection, overpayment rejection. Full suite now 107/107. Fixed cancellation check constraint to allow Cancelled status release. Added migration `ReservationCancellationReleaseConstraint` (11th migration). HostGridDb now has 11 migrations.
+
+## Checkpoint 6.5-B/C/D · Backend payment, cancellation, refund · 2026-11-28
+
+Backend financial services (PaymentManagement, CancellationManagement, RefundManagement) implemented with controllers, DTOs, and additive migration `ReservationFinancialManagement` (10th migration). Payment correction (reversal+replacement) added. All 12 unresolved decisions documented with approved wording in RESERVATION_FINANCIAL_AUDIT.md. Angular cancel action integrated into lifecycle panel; financial panel scaffolded (summary, payments, refunds). Backend build 0/0, SQL 101/101, Angular 35/35. Remaining: payment/refund/cancellation Angular forms, integration tests, documentation, screenshots, performance measurements, final acceptance.
+
+## Checkpoint 6.5-B/C/D · Backend payment, cancellation, refund · 2026-11-27
+
+Implemented backend payment management (`PaymentManagement`), cancellation management (`CancellationManagement`) and refund management (`RefundManagement`) services with controllers and DTOs. Added additive migration `ReservationFinancialManagement` (10th migration). Extended `ReservationPayment`, `ReservationCancellation`, `ReservationRefund` entities and `PaymentMethod` enum (PlatformPayout). Added `CancellationInitiator` enum. Wired into Program.cs and ReservationsController. Added cancel action to lifecycle rules and Angular lifecycle panel (initiator, retained fee, platform fees, release decision). All 12 unresolved decisions resolved with recommended defaults. Backend build 0/0, Angular 35/35. Remaining: Angular financial summary/payment/refund UI, integration tests, documentation, screenshots, final acceptance.
+
+## Checkpoint 6.5-A · Technical audit · 2026-11-27
+
+Started from approved commit `474cac38fa819dd7fbd2c71fc7ba4693933e4022`. Created `docs/PHASE_06_5_SPEC.md` (full approved specification) and `docs/RESERVATION_FINANCIAL_AUDIT.md` (audit findings). Inspected existing entities: `ReservationPayment`, `ReservationCancellation`, `ReservationRefund`, `ReservationNight`, `MonthlyClosure`, `FinancialTransaction`, `StoredFile`. Identified gaps: missing recorded timestamp/actor/currency/notes/evidence/reversal linkage on payments; missing initiator/recorded timestamp/acting user/platform fees/net revenue/commission/balance on cancellations; missing method/reason/recorded timestamp/actor/evidence on refunds; `PaymentMethod` lacks `PlatformPayout`. Extended `PaymentMethod`, `ReservationPayment`, `ReservationCancellation`, `ReservationRefund` entities and added `CancellationInitiator` enum. Twelve unresolved business decisions identified and presented for clarification. Implementation of 6.5-B (payment management) is beginning.
+
 ## Checkpoint 6.4 final acceptance · 2026-11-27
 
 - Backend: locked restore and build passed with zero warnings/errors. Full SQL suite passed 101/101 with zero skips (6 m 19 s). EF reports no pending model changes. HostGridDb retains nine migrations through `ReservationLifecycleHistory`; no reset performed.
 - Angular: `npm test -- --watch=false` passed 35/35. Production build initial chunk 430.15 kB under the 500 kB budget. npm audit found 0 vulnerabilities.
 - NuGet audit found 0 vulnerable packages. `git diff --check` passed (only CRLF warnings).
-- Playwright Edge: all 12 scenarios passed in one run (~1.7 m) with rate limiting enabled, including the lifecycle scenario. Five lifecycle screenshots captured: pending-confirmation, check-in, stay-extension, early-checkout, lifecycle-history.
+- Playwright Edge (historical Checkpoint 6.4 measurement): all 12 then-active scenarios passed in one run (~1.7 m) with rate limiting enabled, including the lifecycle scenario. Five lifecycle screenshots captured: pending-confirmation, check-in, stay-extension, early-checkout, lifecycle-history. The current suite discovers 13 scenarios; E.7 executed and passed all 13 with a synthetic lifecycle evidence fixture.
 - Health: liveness and readiness returned HTTP 200 directly and through the Angular proxy during the run.
+
+## Checkpoint 6.5.2-E recovery
+
+See the [backend acceptance report](PHASE_06_5_2_BACKEND_ACCEPTANCE.md) for the SQL inventory and verified rollback fix. Resume Task 1 with refund versus cancellation and both payment versus entitlement revision orders. Complete the remaining acceptance work before requesting approval for 6.5.3.
+
+## Checkpoint 6.5.2-E.2 financial concurrency acceptance
+
+Both orders of refund versus cancellation and payment versus entitlement revision passed on disposable LocalDB. The [acceptance report](PHASE_06_5_2_BACKEND_ACCEPTANCE.md#checkpoint-652-e2-transaction-order-verification) records the exact HTTP outcomes and persisted state. Targeted regression passed 39/39 with zero skips. The backend build passed with NU1900 and zero errors, EF found no model drift, and the migration files were untouched. Await approval for E.3. The full SQL regression is reserved for E.7.
+
+## Checkpoint 6.5.2-E.3 financial locking and stale version
+
+The [acceptance report](PHASE_06_5_2_BACKEND_ACCEPTANCE.md#checkpoint-652-e3-financial-locking) records the typed financial timeout and retry, independence on shared and separate properties, a genuine stale cancellation and the mutually exclusive cancellation/extension transitions. Targeted LocalDB regression passed 22/22 with zero failures or skips. Backend build succeeded with NU1900 and zero errors, EF detected no drift, and no migration files were changed. Await approval for E.4. The full regression is reserved for E.7.
+
+## Checkpoint 6.5.2-E.4 financial idempotency
+
+The [idempotency acceptance results](PHASE_06_5_2_BACKEND_ACCEPTANCE.md#checkpoint-652-e4-idempotency-acceptance) establish payment and refund replay, conflict, authorization, rollback and scoped uniqueness. The targeted LocalDB suite passed 25/25, without skips. Equivalent cancellation replay is verified. A changed cancellation replay still returns the persisted original without mutation. Resolve the desired response for divergent cancellation content before approving E.5. Full SQL regression remains scheduled for E.7.
+
+## Checkpoint 6.5.2-E.4 cancellation replay finalization · 2026-11-29
+
+The owner approved 409 idempotency_conflict for divergent normalized cancellation replays. Equivalent replays retain 200 even with an obsolete version. A stale first attempt retains 409 availability_stale. Legacy replay preserves recorded facts and does not backfill missing metadata. Final targeted LocalDB regression passed 26/26 without skips. Build and EF checks passed. See the [acceptance report](PHASE_06_5_2_BACKEND_ACCEPTANCE.md#owner-approved-cancellation-replay-finalization--2026-11-29). Await approval for E.5.
+
+## Checkpoint 6.5.2-E.5 closed-period protection · 2026-11-29
+
+E.5 protects actual cash dates for payment, settlement refund, reversal and correction while preserving closed economic history. The targeted LocalDB batch passed 25/25 without skips. See the [closed-period acceptance matrix](PHASE_06_5_2_BACKEND_ACCEPTANCE.md#checkpoint-652-e5-closed-financial-period-protection). Await approval for E.6. Keep the full SQL regression for E.7.
+
+## Checkpoint 6.5.2-E.6 compliance matrix · 2026-11-29
+
+The [compliance matrix](PHASE_06_5_BUSINESS_RULES_COMPLIANCE.md) records all thirty rules and the separate E.4 clarification. Exact reference, fund holder/direct-net and Pending cancellation tests passed. Targeted SQL passed 58/58 and Angular passed 35/35 on rerun. Build and EF checks passed. The approved direct-net behavior remains in place. Clarify whether to supersede it and how zero entitlement ranks after a complete refund before approving E.7.
+
+## Checkpoint 6.5.2-E.6 finalization · 2026-11-29
+
+Direct-Net unknown balances and actual full-refund precedence are verified. The final targeted LocalDB suite passed 76/76. Backend build, EF verification and Angular build and unit tests passed. The [matrix](PHASE_06_5_BUSINESS_RULES_COMPLIANCE.md) then recorded two remaining approval decisions: linked payment correction policy and explicit PlatformPayout receipt versus transfer intent. **Superseded by the final closure below.**
+
+## Checkpoint 6.5.2-E.6 final closure · 2026-11-29
+
+The owner approved the V1 linked-refund restriction and the explicit PlatformPayout intent. S07 now rejects reversal and replacement of a payment with an active explicitly linked refund with 409 `payment_linked_to_refund`; no replacement, partial reversal, refund reassignment or mutation audit is produced, and the original payment, refund, link, amounts, status and rowversion are preserved. Controlled refund reassignment is a Phase 7 limitation.
+
+`PaymentWrite` now accepts an optional `intent`. A new PlatformPayout requires `NewGuestReceipt`; `ExistingFundsTransfer` returns 409 `financial_transfer_not_supported`, a missing intent returns 400 `payment_intent_required` and an invalid value returns 400 `payment_intent_invalid`. Historical PlatformPayout records remain replayable without a stored intent, and a divergent transfer declaration returns 409 `idempotency_conflict`. Correction and replacement apply the same rule. No schema change or migration was needed; the intent is validated at request time and is not persisted, so it remains a user assertion.
+
+Eight PlatformPayout tests were added and the S07 test was strengthened. The final targeted LocalDB regression passed **96/96 without failures or skips** (6 min 55 s). Backend build passed with zero warnings and errors, EF reported no pending model changes, Angular production build passed at 430.18 kB and unit tests passed 35/35 on Node 24.15.0 with `NODE_OPTIONS=--no-experimental-webstorage`. Git diff check passed with line-ending warnings only. Thirteen migrations remain and `HostGridDb` was not reset. The full 131-test SQL baseline remained the E.7 gate. See the [acceptance report](PHASE_06_5_2_BACKEND_ACCEPTANCE.md#checkpoint-652-e6-final-closure--2026-11-29). E.6 was approved.
+
+## Checkpoint 6.5.2-E.7 final backend acceptance · 2026-11-29
+
+The owner authorized E.7 after approving E.6. The approved baseline `474cac38fa819dd7fbd2c71fc7ba4693933e4022` and all uncommitted 6.5 work were preserved; no code, schema or migration changed in E.7.
+
+Locked restore and complete build passed: `dotnet restore HostGrid.slnx --locked-mode` exit 0, `npm.cmd ci` exit 0, `dotnet build HostGrid.slnx --no-restore` exit 0 with zero warnings and errors. The mandatory full LocalDB suite passed **171/171, zero failed, zero skipped** (11 min 39 s), including all financial reference scenarios, concurrency, idempotency, closed periods, authorization and both migration replay tests. The 131-test figure is a historical checkpoint baseline; it was not incremented arithmetically.
+
+Angular built at 430.18 kB initial / 115.15 kB transfer under the 500 kB budget and passed 35/35 unit tests on Node 24.15.0 without the earlier Node 26 option. The existing Edge Playwright suite passed 13/13 with rate limiting enabled, a disposable LocalDB catalog and Mailpit. Direct and proxied liveness/readiness returned HTTP 200; direct OpenAPI and Scalar returned HTTP 200. NuGet audit found no vulnerable direct or transitive packages; npm production audit found zero vulnerabilities, with 16 moderate development-tooling advisories recorded separately. EF reported no pending model changes, `HostGridDb` retains thirteen applied migrations and was not reset.
+
+Documentation links were checked across 52 Markdown files: 301 relative links, zero broken. Git review found 59 status entries, zero whitespace errors (25 line-ending warnings), no secret-pattern hits and no unintended database, key or environment files. The [final acceptance matrix](PHASE_06_5_2_BACKEND_ACCEPTANCE.md#checkpoint-652-e7-complete-regression-and-final-acceptance--2026-11-29) records E.1–E.7 as accepted, the unchanged 26/0/0/4/0/0 decision classification, production risk-register limitations, and the mandatory 6.5.3–6.5.5 Angular financial UI and FR/EN/AR localization work. E.7 was subsequently accepted and 6.5.3 was authorized.
+
+## Checkpoint 6.5.3 payment management UI · 2026-11-29
+
+The owner authorized 6.5.3 after accepting E.7. No backend source, schema, migration or financial rule changed; the 171/171 E.7 regression remains the accepted backend baseline. The financial panel was split into focused standalone components with a typed `PaymentApi`, exact backend enum constants, shared table/form/modal components and a merged FR/EN/AR Transloco namespace. New payment recording, PlatformPayout intent, atomic correction, confirmed reversal, private PDF evidence and authoritative reloads are implemented; unknown Direct-Net values render as localized unknown rather than zero.
+
+Targeted Vitest coverage added 16 payment UI tests; the complete Angular suite passed **51/51** in 11 files. Production build passed at **430.39 kB initial / 115.18 kB transfer** with a lazy `financial-panel` chunk of about 74.8 kB, below the unchanged 500 kB budget. Existing Edge regression passed **13/13** with rate limiting enabled. A disposable LocalDB, Mailpit and synthetic accounts were used for manual UI verification; twelve screenshots are recorded in `docs/screenshots/phase653-*.png`. Production npm audit reported zero vulnerabilities; 16 moderate development-tooling advisories remain as previously recorded. See the [payment UI guide](RESERVATION_FINANCIAL_UI.md) and [payment contract](RESERVATION_PAYMENTS.md). Cancellation UI was subsequently authorized and completed in 6.5.4; refund UI (6.5.5) has not started.
+
+## Checkpoint 6.5.4 cancellation management UI · 2026-11-29
+
+The owner authorized 6.5.4 after accepting 6.5.3. The accepted backend, payment interface and 171/171 SQL baseline were preserved. A shared `CancellationWorkflow` replaced the inline lifecycle form and serves the lifecycle panel, financial panel and calendar preview. It uses the accepted `/cancel` and `/cancellation` routes with exact fields, requires reason and explicit initiator, validates fees, presents a labelled estimate before submission and authoritative outcome after success, and preserves original request content for ambiguous retry. FR/EN/AR, RTL, responsive layouts and dark theme were verified.
+
+Targeted Vitest coverage added **23/23** tests; the complete Angular suite passed **74/74** in 12 files. Production build passed at **430.31 kB initial / 115.21 kB transfer**, with a lazy `financial-panel` chunk of about 76.25 kB raw / 15.53 kB transfer, below the 500 kB budget. Existing Edge regression passed **13/13** with rate limiting enabled. Manual verification used a disposable LocalDB catalog, Mailpit, fictitious accounts and eleven `phase654-*.png` screenshots. Production npm audit 0; 16 moderate development advisories remain. See [cancellation management](RESERVATION_CANCELLATIONS.md). 6.5.5 was subsequently authorized and completed.
+
+## Checkpoint 6.5.5 refund management UI · 2026-11-30
+
+The owner authorized 6.5.5 after accepting 6.5.4. Accepted backend, payment UI and cancellation UI were preserved. The inline refund form was replaced by focused refund components and a typed client using the exact accepted routes and DTO fields. Eligibility comes from authoritative refund payable, unknown values remain unknown, linked payments are optional and non-reversed, confirmation is explicit, one idempotency key is preserved after ambiguous failure, and evidence upload failure after successful recording is handled as partial success. FR/EN/AR, RTL, responsive widths and dark theme were verified.
+
+Targeted Vitest coverage added **30/30** tests; the complete Angular suite passed **104/104** in 13 files. Production build passed at **430.35 kB initial / 115.22 kB transfer** with a lazy `financial-panel` chunk of about 96.66 kB raw / 17.35 kB transfer, below the 500 kB budget. Existing Edge regression passed **13/13** with rate limiting enabled. Manual verification used a disposable LocalDB catalog, Mailpit and fictitious accounts; thirteen `phase655-*.png` screenshots were captured. Production npm audit 0; 16 moderate development advisories remain. See [refund management](RESERVATION_REFUNDS.md). 6.5.6 was subsequently authorized and completed.
+
+## Checkpoint 6.5.6 Angular financial acceptance · 2026-11-30
+
+Confirmed the unsafe ambiguous-operation risk: discarding a refund form after a lost response allowed a new key and possible duplicate recording. Added a narrowly scoped in-memory `FinancialOperationCoordinator` preserving exact keys, bodies and states across dialog close, tab switch and in-app component recreation for payment, correction, reversal, cancellation and refund operations. Full browser reload remains an accepted limitation; no operation-status endpoint or schema change was added.
+
+Targeted financial suite **83/83**, including 14 new safety tests. Complete Angular suite **118/118** across 14 files in 78.15 s. Production build **430.23 kB initial / 115.05 kB transfer**, lazy `financial-panel` chunk 102.42 kB raw / 18.19 kB transfer. Existing 13-test Edge regression passed on final execution after harness-only cleanup; the earlier 9/4 execution and its causes are recorded in [Angular financial acceptance](PHASE_06_5_6_ANGULAR_FINANCIAL_ACCEPTANCE.md). npm production audit 0; 16 moderate development advisories. 6.5.7 has not started.
+
+### Final safety closure · 2026-11-30
+
+Removed acknowledgement-based clearing, added replay-only success semantics, cross-operation blocking, replay error classification and user/session isolation. Fixed dynamic localization of PaymentSummary and PaymentHistory and added midpoint rounding evidence. Final targeted financial suite **97/97** and complete Angular suite **132/132** across 14 files; production build **430.25 kB initial / 115.04 kB transfer**. Existing Edge regression rerun **13/13**. Full browser reload remains a limitation requiring approval for any durable registry or status endpoint. See [Angular financial acceptance](PHASE_06_5_6_ANGULAR_FINANCIAL_ACCEPTANCE.md#final-safety-closure--2026-11-30).

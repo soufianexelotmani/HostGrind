@@ -13,7 +13,9 @@ namespace HostGrid.Api.Controllers;
 [Authorize]
 [Route("api/v1/organizations/{organizationId:guid}/reservations")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class ReservationsController(ReservationManagement reservations, ReservationLifecycle lifecycle) : ControllerBase
+public sealed class ReservationsController(ReservationManagement reservations, ReservationLifecycle lifecycle,
+    PaymentManagement payments, CancellationManagement cancellations, RefundManagement refunds,
+    FinancialEvidence evidence) : ControllerBase
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -96,6 +98,78 @@ public sealed class ReservationsController(ReservationManagement reservations, R
     {
         await lifecycle.ExtendAsync(id, input, token);
         return NoContent();
+    }
+
+    [HttpGet("{id:guid}/payments")]
+    public Task<IReadOnlyList<PaymentView>> Payments(Guid id, [FromQuery] int page = 1, [FromQuery] int size = 20, CancellationToken token = default)
+        => payments.ListAsync(id, page, size, token);
+
+    [HttpPost("{id:guid}/payments")]
+    public async Task<IActionResult> CreatePayment(Guid id, PaymentWrite input, CancellationToken token)
+        => StatusCode(201, await payments.CreateAsync(id, input, token));
+
+    [HttpPost("{id:guid}/payments/{paymentId:guid}/reverse")]
+    public async Task<IActionResult> ReversePayment(Guid id, Guid paymentId, PaymentReversalWrite input, CancellationToken token)
+    {
+        await payments.ReverseAsync(id, paymentId, input.Reason, token);
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/payments/{paymentId:guid}/correct")]
+    public async Task<IActionResult> CorrectPayment(Guid id, Guid paymentId, PaymentCorrectionWrite input, CancellationToken token)
+        => StatusCode(201, await payments.CorrectAsync(id, paymentId, input.Replacement, input.Reason, token));
+
+    [HttpGet("{id:guid}/financial-summary")]
+    public Task<FinancialSummaryView> FinancialSummary(Guid id, CancellationToken token)
+        => payments.SummaryAsync(id, token);
+
+    [HttpPost("{id:guid}/cancel")]
+    public async Task<IActionResult> Cancel(Guid id, CancellationWrite input, CancellationToken token)
+        => StatusCode(200, await cancellations.CancelAsync(id, input, token));
+
+    [HttpGet("{id:guid}/cancellation")]
+    public async Task<IActionResult> Cancellation(Guid id, CancellationToken token)
+    {
+        var result = await cancellations.GetAsync(id, token);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpGet("{id:guid}/refunds")]
+    public Task<IReadOnlyList<RefundView>> Refunds(Guid id, [FromQuery] int page = 1, [FromQuery] int size = 20, CancellationToken token = default)
+        => refunds.ListAsync(id, page, size, token);
+
+    [HttpPost("{id:guid}/refunds")]
+    public async Task<IActionResult> CreateRefund(Guid id, RefundWrite input, CancellationToken token)
+        => StatusCode(201, await refunds.CreateAsync(id, input, token));
+
+    [HttpPost("{id:guid}/payments/{paymentId:guid}/evidence")]
+    [ServiceFilter(typeof(PropertyUploadLimit))]
+    public async Task<IActionResult> AttachPaymentEvidence(Guid id, Guid paymentId, IFormFile? file,
+        CancellationToken token)
+        => StatusCode(201, await evidence.AttachPaymentAsync(id, paymentId, file, token));
+
+    [HttpGet("{id:guid}/payments/{paymentId:guid}/evidence")]
+    public async Task<IActionResult> PaymentEvidence(Guid id, Guid paymentId, CancellationToken token)
+    {
+        var data = await evidence.PaymentAsync(id, paymentId, token);
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(data.Content, "application/pdf", data.Name, enableRangeProcessing: true);
+    }
+
+    [HttpPost("{id:guid}/refunds/{refundId:guid}/evidence")]
+    [ServiceFilter(typeof(PropertyUploadLimit))]
+    public async Task<IActionResult> AttachRefundEvidence(Guid id, Guid refundId, IFormFile? file,
+        CancellationToken token)
+        => StatusCode(201, await evidence.AttachRefundAsync(id, refundId, file, token));
+
+    [HttpGet("{id:guid}/refunds/{refundId:guid}/evidence")]
+    public async Task<IActionResult> RefundEvidence(Guid id, Guid refundId, CancellationToken token)
+    {
+        var data = await evidence.RefundAsync(id, refundId, token);
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(data.Content, "application/pdf", data.Name, enableRangeProcessing: true);
     }
 
     [HttpPost("pricing-preview")]

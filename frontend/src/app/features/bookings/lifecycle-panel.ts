@@ -8,6 +8,7 @@ import { addDates, validIsoDate } from '../calendar/calendar-models';
 import { Page, PortfolioApi } from '../properties/portfolio-api';
 import { Night, Reservation } from './booking-models';
 import { lifecycleCopy } from './lifecycle-copy';
+import { CancellationWorkflow } from './cancellation-workflow';
 
 interface Lifecycle {
   actions: string[]; warnings: string[]; businessDate: string;
@@ -15,7 +16,7 @@ interface Lifecycle {
 }
 interface History { id: string; action: string | null; reason: string | null; recordedAt: string; effectiveAt: string | null }
 
-@Component({selector: 'hg-lifecycle-panel', imports: [Modal, ReactiveFormsModule], templateUrl: './lifecycle-panel.html',
+@Component({selector: 'hg-lifecycle-panel', imports: [Modal, ReactiveFormsModule, CancellationWorkflow], templateUrl: './lifecycle-panel.html',
   styles: ['label {display:grid; gap:.25rem} input:not([type=checkbox]), select, textarea {border:1px solid var(--control-border);border-radius:.4rem;padding:.4rem;max-width:100%}']})
 export class LifecyclePanel {
   readonly organization = input.required<string>();
@@ -35,7 +36,8 @@ export class LifecyclePanel {
   private generation = 0;
   private quotedCheckout = '';
   protected readonly form = inject(FormBuilder).nonNullable.group({ reason: '', actualAt: '', timestampReason: '',
-    release: '', releaseDate: '', checkout: '', accepted: false, warnings: false, amount: '', fees: '' });
+    release: '', releaseDate: '', checkout: '', accepted: false, warnings: false, amount: '', fees: '',
+    initiator: 1, retainedFee: 0, platformFees: '' });
 
   constructor() { effect(() => { void this.load(this.organization(), this.reservationId()); }); }
   private path(suffix = '') { return `reservations/${this.reservationId()}${suffix}`; }
@@ -49,8 +51,8 @@ export class LifecyclePanel {
     this.form.reset(); this.prices.set([]); this.quotedCheckout = '';
   }
   protected recordTime() { return ['check-in', 'check-out', 'early-checkout'].includes(this.action()); }
-  protected chooseRelease() { return ['no-show', 'early-checkout'].includes(this.action()); }
-  protected needsReason() { return ['expire', 'no-show', 'early-checkout', 'extend', 'release'].includes(this.action()); }
+  protected chooseRelease() { return ['no-show', 'early-checkout', 'cancel'].includes(this.action()); }
+  protected needsReason() { return ['expire', 'no-show', 'early-checkout', 'extend', 'release', 'cancel'].includes(this.action()); }
   protected async loadHistory(page: number) {
     const generation = this.generation;
     try {
@@ -97,6 +99,7 @@ export class LifecyclePanel {
   }
   protected async submit() {
     const row = this.reservation(); const state = this.state(); const action = this.action();
+    if (action === 'cancel') return; // The shared cancellation workflow submits its own atomic request.
     if (!row || !state || this.busy() || !state.actions.includes(action)) return;
     const value = this.form.getRawValue();
     const reason = value.reason.trim(); const timestampReason = value.timestampReason.trim();
@@ -116,6 +119,9 @@ export class LifecyclePanel {
     if (action === 'extend') Object.assign(body, {newCheckOutDate: value.checkout, acceptAdditionalPricing: value.accepted,
       additionalPrices: prices, incrementalAmount: value.amount === '' ? null : Number(value.amount),
       incrementalPlatformFees: value.fees === '' ? null : Number(value.fees)});
+    if (action === 'cancel') Object.assign(body, {initiator: value.initiator, retainedFee: Number(value.retainedFee),
+      actualPlatformFees: value.platformFees === '' ? null : Number(value.platformFees),
+      releaseRemainingNights: release, releaseDate: release ? value.releaseDate : null});
     this.busy.set(true); this.error.set('');
     try {
       await firstValueFrom(this.api.post<void>(this.organization(), this.path('/' + action), body));
@@ -123,6 +129,13 @@ export class LifecyclePanel {
     } catch (error) { this.setError(error); }
     finally { this.busy.set(false); }
   }
+  protected onCancellationSuccess(): void {
+    // Keep the shared workflow open so its authoritative outcome remains visible.
+    this.result.set('saved');
+    this.changed.emit();
+    this.reload();
+  }
+
   private setError(error: unknown) {
     const code = error instanceof HttpErrorResponse ? error.error?.code : null;
     if (error instanceof HttpErrorResponse && code === 'reservation_warning_acknowledgement_required' &&

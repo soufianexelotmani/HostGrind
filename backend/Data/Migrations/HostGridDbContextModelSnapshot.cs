@@ -328,7 +328,7 @@ namespace HostGrid.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_Reservation_ActualStay", "[ActualCheckOutAt] IS NULL OR ([ActualCheckInAt] IS NOT NULL AND [ActualCheckOutAt] >= [ActualCheckInAt])");
 
-                            t.HasCheckConstraint("CK_Reservation_AvailabilityRelease", "([AvailabilityReleasedFrom] IS NULL AND [AvailabilityReleasedAt] IS NULL AND [AvailabilityReleasedBy] IS NULL) OR ([AvailabilityReleasedFrom] IS NOT NULL AND [AvailabilityReleasedAt] IS NOT NULL AND [AvailabilityReleasedBy] IS NOT NULL AND [AvailabilityReleasedFrom] >= [CheckInDate] AND [AvailabilityReleasedFrom] < [CheckOutDate] AND ([Status] = 5 AND [ActualCheckInAt] IS NULL OR [Status] = 3 AND [ActualCheckOutAt] IS NOT NULL))");
+                            t.HasCheckConstraint("CK_Reservation_AvailabilityRelease", "([AvailabilityReleasedFrom] IS NULL AND [AvailabilityReleasedAt] IS NULL AND [AvailabilityReleasedBy] IS NULL) OR ([AvailabilityReleasedFrom] IS NOT NULL AND [AvailabilityReleasedAt] IS NOT NULL AND [AvailabilityReleasedBy] IS NOT NULL AND [AvailabilityReleasedFrom] >= [CheckInDate] AND [AvailabilityReleasedFrom] < [CheckOutDate] AND ([Status] = 5 AND [ActualCheckInAt] IS NULL OR [Status] = 3 AND [ActualCheckOutAt] IS NOT NULL OR [Status] = 4 AND [ActualCheckInAt] IS NULL))");
 
                             t.HasCheckConstraint("CK_Reservation_CommissionAmount", "[CommissionAmount] >= 0");
 
@@ -365,17 +365,49 @@ namespace HostGrid.Api.Data.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasDefaultValueSql("NEWSEQUENTIALID()");
 
+                    b.Property<decimal?>("ActualPlatformFees")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateOnly?>("AvailabilityReleasedFrom")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("CancellationCommission")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<DateTime>("CancelledAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<short>("Initiator")
+                        .HasColumnType("smallint");
+
+                    b.Property<decimal?>("NetCancellationRevenue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<Guid>("OrganizationId")
                         .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<decimal?>("OutstandingBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("RecordedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("RefundPayable")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<Guid>("ReservationId")
                         .HasColumnType("uniqueidentifier");
@@ -383,6 +415,12 @@ namespace HostGrid.Api.Data.Migrations
                     b.Property<decimal>("RetainedFee")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.HasKey("Id");
 
@@ -503,8 +541,26 @@ namespace HostGrid.Api.Data.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<Guid?>("EvidenceFileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<bool>("IsReversed")
+                        .HasColumnType("bit");
+
                     b.Property<short>("Method")
                         .HasColumnType("smallint");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<Guid>("OrganizationId")
                         .IsConcurrencyToken()
@@ -516,24 +572,44 @@ namespace HostGrid.Api.Data.Migrations
                     b.Property<short>("Receiver")
                         .HasColumnType("smallint");
 
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("RecordedBy")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Reference")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<Guid?>("ReplacedByPaymentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("ReservationId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ReversesPaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.HasKey("Id");
 
                     b.HasAlternateKey("OrganizationId", "Id");
 
-                    b.HasIndex("OrganizationId", "ReservationId");
+                    b.HasIndex("OrganizationId", "ReservationId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("[IdempotencyKey] IS NOT NULL");
 
                     b.ToTable("ReservationPayment", "booking", t =>
                         {
                             t.HasCheckConstraint("CK_ReservationPayment_Amount", "[Amount] > 0");
 
-                            t.HasCheckConstraint("CK_ReservationPayment_Method", "[Method] BETWEEN 0 AND 3");
+                            t.HasCheckConstraint("CK_ReservationPayment_Method", "[Method] BETWEEN 0 AND 4");
 
                             t.HasCheckConstraint("CK_ReservationPayment_Receiver", "[Receiver] BETWEEN 0 AND 4");
                         });
@@ -603,6 +679,23 @@ namespace HostGrid.Api.Data.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<Guid?>("EvidenceFileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<bool>("IsReversed")
+                        .HasColumnType("bit");
+
+                    b.Property<short>("Method")
+                        .HasColumnType("smallint");
+
                     b.Property<Guid>("OrganizationId")
                         .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
@@ -611,6 +704,17 @@ namespace HostGrid.Api.Data.Migrations
                         .HasColumnType("smallint");
 
                     b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("RecordedBy")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Reference")
@@ -623,13 +727,24 @@ namespace HostGrid.Api.Data.Migrations
                     b.Property<Guid>("ReservationId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("ReversedByRefundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.HasKey("Id");
 
                     b.HasAlternateKey("OrganizationId", "Id");
 
-                    b.HasIndex("OrganizationId", "ReservationId");
-
                     b.HasIndex("OrganizationId", "PaymentId", "ReservationId");
+
+                    b.HasIndex("OrganizationId", "ReservationId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("[IdempotencyKey] IS NOT NULL");
 
                     b.ToTable("ReservationRefund", "booking", t =>
                         {

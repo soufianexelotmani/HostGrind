@@ -166,17 +166,29 @@ public sealed class PersistenceTests(SqlServerFixture database) : IClassFixture<
         closure.ClosedById = tenant.UserId;
         closure.ClosedAt = DateTime.UtcNow;
         await context.SaveChangesAsync(Token);
+        var closedVersion = closure.RowVersion.ToArray();
 
         closure.PayoutDueAtClosing = 500m;
         await AssertSqlErrorAsync(context, 51001);
 
         context.ChangeTracker.Clear();
-        context.Add(new MonthlyClosureLine
+        await using (var transaction = await context.Database.BeginTransactionAsync(Token))
         {
-            OrganizationId = tenant.OrganizationId, ClosureId = closure.Id,
-            SourceId = Guid.NewGuid(), PeriodStart = new(2026, 11, 1), Amount = 100m
-        });
-        await AssertSqlErrorAsync(context, 51002);
+            context.Add(new MonthlyClosureLine
+            {
+                OrganizationId = tenant.OrganizationId, ClosureId = closure.Id,
+                SourceId = Guid.NewGuid(), PeriodStart = new(2026, 11, 1), Amount = 100m
+            });
+            await AssertSqlErrorAsync(context, 51002);
+            await transaction.RollbackAsync(Token);
+        }
+
+        await using var fresh = database.CreateContext(tenant.OrganizationId);
+        var persisted = await fresh.Set<MonthlyClosure>().SingleAsync(row => row.Id == closure.Id, Token);
+        Assert.Equal(ClosureStatus.Closed, persisted.Status);
+        Assert.Equal(closedVersion, persisted.RowVersion);
+        Assert.NotEqual(500m, persisted.PayoutDueAtClosing);
+        Assert.False(await fresh.Set<MonthlyClosureLine>().AnyAsync(line => line.ClosureId == closure.Id, Token));
     }
 
     [Fact]

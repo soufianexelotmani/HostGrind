@@ -94,10 +94,20 @@ public sealed class ReservationPayment : ITenantEntity
     public Guid OrganizationId { get; set; }
     public Guid ReservationId { get; set; }
     public decimal Amount { get; set; }
+    public string Currency { get; set; } = "MAD";
     public DateOnly PaidOn { get; set; }
+    public DateTime RecordedAt { get; set; } = DateTime.UtcNow;
+    public Guid RecordedBy { get; set; }
     public SettlementParty Receiver { get; set; }
     public PaymentMethod Method { get; set; }
     public string? Reference { get; set; }
+    public string? Notes { get; set; }
+    public Guid? EvidenceFileId { get; set; }
+    public Guid? ReversesPaymentId { get; set; }
+    public Guid? ReplacedByPaymentId { get; set; }
+    public bool IsReversed { get; set; }
+    public string? IdempotencyKey { get; set; }
+    public byte[] RowVersion { get; set; } = null!;
 }
 
 public sealed class ReservationCancellation : ITenantEntity
@@ -105,9 +115,19 @@ public sealed class ReservationCancellation : ITenantEntity
     public Guid Id { get; set; }
     public Guid OrganizationId { get; set; }
     public Guid ReservationId { get; set; }
+    public CancellationInitiator Initiator { get; set; }
     public string Reason { get; set; } = null!;
-    public DateTime CancelledAt { get; set; }
+    public DateTime CancelledAt { get; set; } = DateTime.UtcNow;
+    public DateTime RecordedAt { get; set; } = DateTime.UtcNow;
+    public Guid RecordedBy { get; set; }
     public decimal RetainedFee { get; set; }
+    public decimal? ActualPlatformFees { get; set; }
+    public decimal? NetCancellationRevenue { get; set; }
+    public decimal? CancellationCommission { get; set; }
+    public decimal? OutstandingBalance { get; set; }
+    public decimal? RefundPayable { get; set; }
+    public DateOnly? AvailabilityReleasedFrom { get; set; }
+    public byte[] RowVersion { get; set; } = null!;
 }
 
 public sealed class ReservationRefund : ITenantEntity
@@ -117,9 +137,19 @@ public sealed class ReservationRefund : ITenantEntity
     public Guid ReservationId { get; set; }
     public Guid? PaymentId { get; set; }
     public decimal Amount { get; set; }
+    public string Currency { get; set; } = "MAD";
     public DateOnly RefundedOn { get; set; }
+    public DateTime RecordedAt { get; set; } = DateTime.UtcNow;
+    public Guid RecordedBy { get; set; }
     public SettlementParty Payer { get; set; }
+    public PaymentMethod Method { get; set; }
+    public string Reason { get; set; } = null!;
     public string? Reference { get; set; }
+    public Guid? EvidenceFileId { get; set; }
+    public bool IsReversed { get; set; }
+    public Guid? ReversedByRefundId { get; set; }
+    public string? IdempotencyKey { get; set; }
+    public byte[] RowVersion { get; set; } = null!;
 }
 
 public sealed class ReservationStatusHistory : ITenantEntity

@@ -11,6 +11,9 @@
     @if (read && row(); as booking) {
       @defer (on immediate) {
         <hg-lifecycle-panel [organization]="organization" [reservationId]="booking.summary.id" (changed)="refreshLifecycle()" />
+        @defer (on immediate) {
+          <hg-financial-panel [organization]="organization" [reservationId]="booking.summary.id" (changed)="refreshLifecycle()" />
+        }
       }
       <section class="dashboard-panel">
         <dl>

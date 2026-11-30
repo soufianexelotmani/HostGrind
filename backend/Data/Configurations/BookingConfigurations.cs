@@ -44,7 +44,8 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
                 "([AvailabilityReleasedFrom] IS NULL AND [AvailabilityReleasedAt] IS NULL AND [AvailabilityReleasedBy] IS NULL) OR " +
                 "([AvailabilityReleasedFrom] IS NOT NULL AND [AvailabilityReleasedAt] IS NOT NULL AND [AvailabilityReleasedBy] IS NOT NULL " +
                 "AND [AvailabilityReleasedFrom] >= [CheckInDate] AND [AvailabilityReleasedFrom] < [CheckOutDate] " +
-                "AND ([Status] = 5 AND [ActualCheckInAt] IS NULL OR [Status] = 3 AND [ActualCheckOutAt] IS NOT NULL))");
+                "AND ([Status] = 5 AND [ActualCheckInAt] IS NULL OR [Status] = 3 AND [ActualCheckOutAt] IS NOT NULL " +
+                "OR [Status] = 4 AND [ActualCheckInAt] IS NULL))");
             table.HasCheckConstraint("CK_Reservation_Source", "[Source] BETWEEN 0 AND 2");
             table.HasCheckConstraint("CK_Reservation_GrossAmount", "[GrossAmount] >= 0");
             table.HasCheckConstraint("CK_Reservation_PlatformFees", "[PlatformFees] >= 0");
@@ -138,7 +139,7 @@ internal sealed class ReservationPaymentConfiguration : IEntityTypeConfiguration
         {
             table.HasCheckConstraint("CK_ReservationPayment_Amount", "[Amount] > 0");
             table.HasCheckConstraint("CK_ReservationPayment_Receiver", "[Receiver] BETWEEN 0 AND 4");
-            table.HasCheckConstraint("CK_ReservationPayment_Method", "[Method] BETWEEN 0 AND 3");
+            table.HasCheckConstraint("CK_ReservationPayment_Method", "[Method] BETWEEN 0 AND 4");
         });
         builder.HasKey(entity => entity.Id);
         builder.Property(entity => entity.Id).HasDefaultValueSql("NEWSEQUENTIALID()");
@@ -147,7 +148,12 @@ internal sealed class ReservationPaymentConfiguration : IEntityTypeConfiguration
         builder.HasOne<Organization>().WithMany()
             .HasForeignKey(entity => entity.OrganizationId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(entity => entity.Amount).HasPrecision(18, 2);
+        builder.Property(entity => entity.Currency).HasMaxLength(3).IsRequired();
         builder.Property(entity => entity.Reference).HasMaxLength(100);
+        builder.Property(entity => entity.Notes).HasMaxLength(1000);
+        builder.Property(entity => entity.RecordedAt).HasColumnType("datetime2");
+        builder.Property(entity => entity.RowVersion).IsRowVersion();
+        builder.HasIndex(entity => new { entity.OrganizationId, entity.ReservationId, entity.IdempotencyKey }).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
         builder.HasOne<Reservation>().WithMany()
             .HasForeignKey(entity => new { entity.OrganizationId, entity.ReservationId })
             .HasPrincipalKey(entity => new { entity.OrganizationId, entity.Id }).OnDelete(DeleteBehavior.Restrict);
@@ -171,6 +177,14 @@ internal sealed class ReservationCancellationConfiguration : IEntityTypeConfigur
         builder.Property(entity => entity.Reason).HasMaxLength(1000);
         builder.Property(entity => entity.CancelledAt).HasColumnType("datetime2");
         builder.Property(entity => entity.RetainedFee).HasPrecision(18, 2);
+        builder.Property(entity => entity.ActualPlatformFees).HasPrecision(18, 2);
+        builder.Property(entity => entity.NetCancellationRevenue).HasPrecision(18, 2);
+        builder.Property(entity => entity.CancellationCommission).HasPrecision(18, 2);
+        builder.Property(entity => entity.OutstandingBalance).HasPrecision(18, 2);
+        builder.Property(entity => entity.RefundPayable).HasPrecision(18, 2);
+        builder.Property(entity => entity.CancelledAt).HasColumnType("datetime2");
+        builder.Property(entity => entity.RecordedAt).HasColumnType("datetime2");
+        builder.Property(entity => entity.RowVersion).IsRowVersion();
         builder.HasOne<Reservation>().WithMany()
             .HasForeignKey(entity => new { entity.OrganizationId, entity.ReservationId })
             .HasPrincipalKey(entity => new { entity.OrganizationId, entity.Id }).OnDelete(DeleteBehavior.Restrict);
@@ -194,7 +208,13 @@ internal sealed class ReservationRefundConfiguration : IEntityTypeConfiguration<
         builder.HasOne<Organization>().WithMany()
             .HasForeignKey(entity => entity.OrganizationId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(entity => entity.Amount).HasPrecision(18, 2);
+        builder.Property(entity => entity.Currency).HasMaxLength(3).IsRequired();
         builder.Property(entity => entity.Reference).HasMaxLength(100);
+        builder.Property(entity => entity.Reason).HasMaxLength(1000);
+        builder.Property(entity => entity.RefundedOn).HasColumnType("date");
+        builder.Property(entity => entity.RecordedAt).HasColumnType("datetime2");
+        builder.Property(entity => entity.RowVersion).IsRowVersion();
+        builder.HasIndex(entity => new { entity.OrganizationId, entity.ReservationId, entity.IdempotencyKey }).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
         builder.HasOne<Reservation>().WithMany()
             .HasForeignKey(entity => new { entity.OrganizationId, entity.ReservationId })
             .HasPrincipalKey(entity => new { entity.OrganizationId, entity.Id }).OnDelete(DeleteBehavior.Restrict);

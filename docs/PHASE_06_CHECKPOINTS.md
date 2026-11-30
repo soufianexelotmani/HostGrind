@@ -33,3 +33,36 @@ The [recovery log](PHASE_06_RECOVERY.md) records verified milestones and rerun s
 - **6.3-C** lazy individual property views with FullCalendar Standard and quick actions.
 - **6.3-D** Angular 30-day portfolio grid with responsive navigation and filtering.
 - **6.3-E** integration, performance measurements, regression and documentation. Owner-facing calendar UI stays in 6.6.
+
+## Internal 6.5.3 milestones
+
+- **6.5.3-A** typed payment API client, exact backend enums and focused summary/history components.
+- **6.5.3-B** payment recording with validation, PlatformPayout intent and idempotent submission.
+- **6.5.3-C** atomic correction, confirmed reversal and private evidence actions.
+- **6.5.3-D** FR/EN/AR payment copy, RTL, responsive and dark-theme verification.
+- **6.5.3-E** 16 targeted Angular tests, full 51/51 unit suite, 13/13 Edge regression, 12 synthetic screenshots and documentation.
+
+### Internal 6.5.4 milestones
+
+- **6.5.4-A** shared cancellation workflow, typed client and exact backend DTO fields.
+- **6.5.4-B** eligibility, form validation, financial context and labelled estimate.
+- **6.5.4-C** explicit confirmation, replay/retry handling and authoritative outcome.
+- **6.5.4-D** lifecycle, financial, calendar and role integration with FR/EN/AR, RTL and theme support.
+- **6.5.4-E** 23 targeted Angular tests, full 74/74 suite, 13/13 Edge regression, 11 synthetic screenshots and documentation.
+
+### Internal 6.5.5 milestones
+
+- **6.5.5-A** focused refund summary, history, workflow, form, evidence components and typed client.
+- **6.5.5-B** authoritative eligibility, optional linked payment, confirmation and exact request DTO.
+- **6.5.5-C** idempotent retry, ambiguous-failure reconciliation, evidence partial success and typed errors.
+- **6.5.5-D** FR/EN/AR, RTL, responsive and theme verification with 13 synthetic screenshots.
+- **6.5.5-E** 30 targeted Angular tests, full 104/104 suite and 13/13 Edge regression.
+
+### Internal 6.5.6 milestones
+
+- **6.5.6-A** financial test inventory and rule-to-test traceability matrix.
+- **6.5.6-B** scoped operation coordinator for ambiguous payment, correction, reversal, cancellation and refund operations.
+- **6.5.6-C** explicit reconciliation with no durable intent storage and no invented replay for unsafe endpoints.
+- **6.5.6-D** 14 safety tests, complete 118/118 Angular suite, 13/13 Playwright baseline and minimal frontend defect corrections.
+
+Financial Playwright acceptance is 6.5.7. See [Angular financial acceptance](PHASE_06_5_6_ANGULAR_FINANCIAL_ACCEPTANCE.md), [refund management](RESERVATION_REFUNDS.md), [cancellation management](RESERVATION_CANCELLATIONS.md), [payment management](RESERVATION_PAYMENTS.md) and the [financial UI record](RESERVATION_FINANCIAL_UI.md).

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HostGrid.Api.Services;
 
-public sealed class ReservationConfirmation(PortfolioRepository portfolio, AuthenticationRepository locks,
+public sealed class ReservationConfirmation(PortfolioRepository portfolio,
     PortfolioAccess access, PortfolioAudit audit, TimeProvider clock)
 {
     internal async Task ConfirmAsync(Reservation reservation, CancellationToken token)
@@ -16,8 +16,6 @@ public sealed class ReservationConfirmation(PortfolioRepository portfolio, Authe
             reservation.ConfirmationDate is not null)
             throw new SecurityRequestException(409, "Only an unconfirmed Pending reservation can be confirmed.",
                 "reservation_confirmation_not_allowed");
-        // Share the portfolio lock with commission schedule writes.
-        await locks.LockResourceAsync("property:" + reservation.PropertyId, token);
         var now = clock.GetUtcNow();
         var day = PropertyAvailability.BusinessDate(now);
         reservation.CommissionRateSnapshot = await ResolveRateAsync(reservation.PropertyId, day, token);

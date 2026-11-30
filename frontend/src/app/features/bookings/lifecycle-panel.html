@@ -29,6 +29,10 @@
 </section>
 
 <hg-modal [title]="t(action())" [(open)]="open">
+  @if (action() === 'cancel') {
+    <hg-cancellation-workflow [organization]="organization()" [reservationId]="reservationId()"
+      (success)="onCancellationSuccess()" (cancelled)="open.set(false)"/>
+  } @else {
   <form class="grid gap-3" [formGroup]="form" (ngSubmit)="submit()">
     @if (reservation(); as row) {
       <p>{{ row.summary.reference }} · {{ row.summary.checkInDate }} – {{ row.summary.checkOutDate }}</p>
@@ -68,4 +72,5 @@
     @if (error()) { <p role="alert">{{ t(error()) }}</p> }
     <button type="submit" class="portfolio-button" [disabled]="busy()">{{ t(busy() ? 'loading' : 'submit') }}</button>
   </form>
+  }
 </hg-modal>

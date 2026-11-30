@@ -120,14 +120,15 @@ public sealed class ReservationManagement
         {
             await transactions.ExecuteAsync([original?.PropertyId ?? input.PropertyId, input.PropertyId], async properties =>
             {
-                var current = original is null ? null : await FindAsync(id, token);
-                if (current is not null) await ValidateRevisionAsync(original!, current, input, token);
                 var property = properties[input.PropertyId];
-                await availability.ValidateBookingAsync(property, dates, input.Adults, input.Children, current?.Id, token, history is not null);
-                if (!await guests.Guests.AnyAsync(row => row.Id == input.GuestId, token)) throw GuestManagement.Missing();
                 // Match property configuration and commission writers while accepting quotes or capturing a rate.
                 await locks.LockResourceAsync("property:" + property.Id, token);
+                await locks.LockFinancialAsync(id, token);
                 await repository.Database.Entry(property).ReloadAsync(token);
+                var current = original is null ? null : await FindAsync(id, token);
+                if (current is not null) await ValidateRevisionAsync(original!, current, input, token);
+                await availability.ValidateBookingAsync(property, dates, input.Adults, input.Children, current?.Id, token, history is not null);
+                if (!await guests.Guests.AnyAsync(row => row.Id == input.GuestId, token)) throw GuestManagement.Missing();
                 var prior = current is null ? null : await LatestAsync(id, token);
                 if (current?.Status == ReservationStatus.Confirmed && prior is null)
                     throw new SecurityRequestException(409, "The original nightly prices are unavailable; use a historical correction.",
@@ -139,6 +140,7 @@ public sealed class ReservationManagement
                 var changedPrices = !ReservationPricing.Same(prior, accepted);
                 if (current?.Status == ReservationStatus.Confirmed && changedPrices && !input.AcceptPriceChanges)
                     throw new SecurityRequestException(409, "Accept the price revision before saving.", "price_revision_acceptance_required");
+                var previousEntitlement = current?.GrossAmount;
 
                 var now = clock.GetUtcNow().UtcDateTime;
                 var oldValues = current is null ? null : JsonSerializer.Serialize(AuditState(current, prior?.Number));
@@ -148,6 +150,17 @@ public sealed class ReservationManagement
                 var row = current ?? new Reservation { Id = id, OrganizationId = access.OrganizationId,
                     Reference = "RS-" + id.ToString("N").ToUpperInvariant(), CreatedAt = now };
                 Apply(row, input, external, accepted, now);
+                var entitlement = accepted.GrossAmount;
+                if (current is null)
+                    row.PaymentStatus = FinancialPaymentStatus.Derive(entitlement, 0m, 0m);
+                if (current is not null && entitlement != previousEntitlement &&
+                    row.PaymentStatus is PaymentStatus.Unpaid or PaymentStatus.PartiallyPaid or PaymentStatus.Paid)
+                {
+                    var received = await repository.Database.Set<ReservationPayment>()
+                        .Where(payment => payment.ReservationId == id && !payment.IsReversed)
+                        .SumAsync(payment => payment.Amount, token);
+                    row.PaymentStatus = FinancialPaymentStatus.Derive(entitlement, received, 0m);
+                }
                 if (history is not null)
                 {
                     row.Status = ReservationStatus.CheckedOut;
@@ -230,6 +243,7 @@ public sealed class ReservationManagement
                 .SetProperty(item => item.RevenueInputMode, row.RevenueInputMode).SetProperty(item => item.GrossAmount, row.GrossAmount)
                 .SetProperty(item => item.PlatformFees, row.PlatformFees).SetProperty(item => item.PlatformFeeRate, (decimal?)null)
                 .SetProperty(item => item.NetPlatformRevenue, row.NetPlatformRevenue)
+                .SetProperty(item => item.PaymentStatus, row.PaymentStatus)
                 .SetProperty(item => item.CommissionAmount, row.CommissionAmount)
                 .SetProperty(item => item.Notes, row.Notes).SetProperty(item => item.UpdatedAt, row.UpdatedAt), token);
         if (count != 1) throw AvailabilityTransactions.Stale();

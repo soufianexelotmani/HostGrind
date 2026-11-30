@@ -1,0 +1,107 @@
+<section class="grid gap-3">
+  <hg-payment-summary [summary]="summary()" [loading]="loadingSummary()" [error]="summaryError()" (retry)="reload()"/>
+
+  @if (error()) { <p role="alert" class="field-error">{{ pt(error()) }}</p> }
+  @if (result()) { <p role="status">{{ pt(result()) }}</p> }
+
+  <div class="actions">
+    @if (canManage()) {
+      <button type="button" class="hg-secondary" (click)="startPayment()">{{ pt('recordPayment') }}</button>
+      @if (cancelEligible()) {
+        <button type="button" class="hg-secondary" (click)="openCancellation()">{{ cancellationTitle() }}</button>
+      }
+      <button type="button" class="hg-secondary" (click)="openDialog('refund')">{{ refundTitle() }}</button>
+    } @else {
+      <p class="hint">{{ pt('forbiddenHint') }}</p>
+    }
+  </div>
+
+  <hg-payment-history
+    [payments]="payments()"
+    [loading]="loadingPayments()"
+    [error]="historyError()"
+    [canManage]="canManage()"
+    [page]="page()"
+    [hasMore]="hasMore()"
+    (retry)="reload()"
+    (next)="nextPage()"
+    (previous)="previousPage()"
+    (correct)="openDialog('correction', $event)"
+    (reverse)="openDialog('reversal', $event)"
+    (attachEvidence)="openDialog('evidence', $event)"
+    (downloadEvidence)="downloadEvidenceFor($event)"/>
+
+  <hg-refund-summary [summary]="summary()" [cancellation]="cancellation()"/>
+  <hg-refund-history
+    [refunds]="refunds()"
+    [canManage]="canManage()"
+    [page]="refundPage()"
+    [hasMore]="hasMoreRefunds()"
+    (retry)="reload()"
+    (next)="nextRefundPage()"
+    (previous)="previousRefundPage()"
+    (attachEvidence)="openRefundEvidence($event)"
+    (download)="selectedRefund.set($event); downloadRefundEvidence()"/>
+</section>
+
+<hg-modal [title]="title()" [(open)]="open">
+  @switch (action()) {
+    @case ('payment') {
+      @if (paymentUnresolved()) {
+        <p role="alert">{{ pt('unresolved') }}</p>
+        <div class="actions">
+          <button type="button" class="hg-secondary" [disabled]="busy()" (click)="retryOriginalPayment()">{{ pt('retry') }}</button>
+          <button type="button" class="hg-secondary" [disabled]="busy()" (click)="reconcilePayment()">{{ pt('reconcile') }}</button>
+        </div>
+        <label><input type="checkbox" (change)="confirmPaymentReconciled()"> {{ pt('reconciled') }}</label>
+      } @else {
+        <hg-payment-record-form
+          [outstanding]="summary()?.outstandingBalance ?? null"
+          [busy]="busy()"
+          [idempotencyKey]="idempotencyKey()"
+          (submitted)="submitPayment($event)"/>
+      }
+    }
+    @case ('correction') {
+      @if (selected(); as payment) {
+        <hg-payment-correction-form [payment]="payment" [busy]="busy()" (submitted)="submitCorrection($event)"/>
+      }
+    }
+    @case ('reversal') {
+      @if (selected(); as payment) {
+        <hg-payment-reversal-dialog [payment]="payment" [busy]="busy()"
+          (confirmed)="confirmReversal($event)" (cancelled)="cancelDialog()"/>
+      }
+    }
+    @case ('evidence') {
+      @if (selected(); as payment) {
+        <hg-payment-evidence-actions [payment]="payment" [busy]="busy()" [progress]="progress()"
+          (selected)="attachEvidence($event)" (download)="downloadEvidence()"/>
+      }
+      @if (error()) { <p role="alert" class="field-error">{{ pt(error()) }}</p> }
+    }
+    @case ('cancellation') {
+      <hg-cancellation-workflow [organization]="organization()" [reservationId]="reservationId()"
+        [canManage]="canManage()" (success)="onCancellationSuccess()" (cancelled)="cancelDialog()"/>
+    }
+    @case ('refund') {
+      <hg-refund-workflow
+        [organization]="organization()"
+        [reservationId]="reservationId()"
+        [summary]="summary()"
+        [payments]="payments()"
+        [cancellation]="cancellation()"
+        [canManage]="canManage()"
+        (success)="onRefundSuccess()"
+        (reconcile)="onRefundReconcile()"
+        (cancelled)="cancelDialog()"/>
+    }
+    @case ('refund-evidence') {
+      @if (selectedRefund(); as refund) {
+        <hg-refund-evidence-actions [refund]="refund" [busy]="busy()"
+          (selected)="attachRefundEvidence($event)" (download)="downloadRefundEvidence()"/>
+      }
+      @if (error()) { <p role="alert" class="field-error">{{ pt(error()) }}</p> }
+    }
+  }
+</hg-modal>

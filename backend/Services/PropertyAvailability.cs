@@ -139,8 +139,12 @@ public sealed class PropertyAvailability
             var departureDate = BusinessDate(new DateTimeOffset(departure, TimeSpan.Zero));
             if (departureDate > earliest) earliest = departureDate;
         }
-        else if (current.Status != ReservationStatus.NoShow || current.ActualCheckInAt is not null ||
-            current.CheckInDate > earliest)
+        else if (current.Status is ReservationStatus.NoShow &&
+            (current.ActualCheckInAt is not null || current.CheckInDate > earliest))
+        {
+            throw InvalidRelease();
+        }
+        else if (current.Status == ReservationStatus.Cancelled && current.ActualCheckInAt is not null)
         {
             throw InvalidRelease();
         }

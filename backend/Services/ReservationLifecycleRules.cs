@@ -12,7 +12,8 @@ internal enum ReservationAction : short
     NoShow,
     Extend,
     EarlyCheckout,
-    Release
+    Release,
+    Cancel
 }
 
 internal static class ReservationLifecycleRules
@@ -28,6 +29,8 @@ internal static class ReservationLifecycleRules
     {
         (ReservationStatus.Pending, ReservationAction.Confirm) => ReservationStatus.Confirmed,
         (ReservationStatus.Pending, ReservationAction.Expire) => ReservationStatus.Cancelled,
+        (ReservationStatus.Pending, ReservationAction.Cancel) => ReservationStatus.Cancelled,
+        (ReservationStatus.Confirmed, ReservationAction.Cancel) => ReservationStatus.Cancelled,
         (ReservationStatus.Confirmed, ReservationAction.CheckIn) => ReservationStatus.CheckedIn,
         (ReservationStatus.Confirmed, ReservationAction.NoShow) => ReservationStatus.NoShow,
         (ReservationStatus.CheckedIn, ReservationAction.CheckOut or ReservationAction.EarlyCheckout) => ReservationStatus.CheckedOut,

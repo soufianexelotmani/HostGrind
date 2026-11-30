@@ -82,3 +82,20 @@ Owner crée demandes maintenance, justificatif, versement, blocage, modification
 
 ## Tests d'acceptation
 Tester tous exemples ci-dessus, taux historique, net direct, arrondis, cross-month, encaissements mixtes, impayés, remboursements partiels, déficit reporté, clôture immuable, concurrence réservations et versements, absence de duplication jobs, isolation owner/tenant, exports identiques aux données autorisées. Documenter les hypothèses non validées avant usage réel.
+
+## Rejeu des annulations de réservation
+
+Un manager autorisé peut rejouer l’annulation enregistrée. Un contenu matériel équivalent après normalisation renvoie HTTP 200 et l’annulation existante, y compris avec la version d’origine. Un contenu divergent renvoie HTTP 409 `idempotency_conflict`. Une première tentative avec une version obsolète renvoie HTTP 409 `availability_stale`. Le rejeu préserve les écritures financières, la disponibilité et l’audit. Les annulations historiques sont comparées avec les informations effectivement conservées, sans reconstitution des données manquantes. Voir le [contrat API financier](docs/RESERVATION_FINANCIAL_API.md).
+
+## Clarifications approuvées pour la finalisation 6.5.2-E.6
+
+Pour une réservation direct-net, le revenu économique net enregistré ne détermine pas le montant dû par le client. Le brut, les frais de plateforme, le montant dû, le solde à encaisser et le montant à rembourser restent inconnus tant qu’aucune opération approuvée ne les établit. Une annulation peut établir un montant dû avec son montant retenu. Les encaissements et règlements nécessitant un montant dû connu sont refusés tant que celui-ci est inconnu. Les mouvements historiques sont conservés.
+
+Pour un montant dû connu, des encaissements effectifs positifs entièrement remboursés donnent le statut Refunded. Un remboursement effectif partiel donne PartiallyRefunded, même si l’obligation de remboursement est soldée. Un montant dû nul sans encaissement ni remboursement donne Paid.
+
+### Restrictions V1 approuvées pour la clôture E.6
+
+- Un paiement lié à un remboursement actif explicitement associé ne peut être ni annulé ni corrigé par remplacement. Le paiement, le remboursement, leur lien, les montants, le statut et l’audit d’origine sont conservés. La réaffectation contrôlée des remboursements est reportée à la Phase 7.
+- Une nouvelle demande PlatformPayout doit déclarer explicitement `NewGuestReceipt`. `ExistingFundsTransfer` est refusé sur l’endpoint d’encaissement, car aucun registre de transfert n’existe en V1. L’intention est contrôlée à la requête et n’est pas stockée. Les paiements historiques sans intention restent rejouables. Une déclaration `NewGuestReceipt` reste une assertion de l’utilisateur ; la réconciliation externe et les transferts contrôlés relèvent de la Phase 7.
+
+La clôture E.7 a exécuté la régression SQL complète (171/171, aucun échec ni ignoré) sans modifier ces règles ni le schéma. L’interface financière Angular complète et sa localisation FR/EN/AR restent des travaux obligatoires des checkpoints 6.5.3 à 6.5.5 ; ils ne sont pas reportés en Phase 7.

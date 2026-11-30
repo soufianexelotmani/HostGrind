@@ -13,6 +13,8 @@ public sealed class ReservationLifecycleRulesTests
         {
             [(ReservationStatus.Pending, ReservationAction.Confirm)] = ReservationStatus.Confirmed,
             [(ReservationStatus.Pending, ReservationAction.Expire)] = ReservationStatus.Cancelled,
+            [(ReservationStatus.Pending, ReservationAction.Cancel)] = ReservationStatus.Cancelled,
+            [(ReservationStatus.Confirmed, ReservationAction.Cancel)] = ReservationStatus.Cancelled,
             [(ReservationStatus.Confirmed, ReservationAction.CheckIn)] = ReservationStatus.CheckedIn,
             [(ReservationStatus.Confirmed, ReservationAction.NoShow)] = ReservationStatus.NoShow,
             [(ReservationStatus.CheckedIn, ReservationAction.CheckOut)] = ReservationStatus.CheckedOut,

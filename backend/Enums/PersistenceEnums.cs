@@ -76,7 +76,17 @@ public enum PaymentMethod : short
     Cash = 0,
     BankTransfer = 1,
     Card = 2,
-    Other = 3
+    Other = 3,
+    PlatformPayout = 4
+}
+
+public enum CancellationInitiator : short
+{
+    Guest = 0,
+    Manager = 1,
+    Owner = 2,
+    Platform = 3,
+    Other = 4
 }
 
 public enum CalendarBlockStatus : short
