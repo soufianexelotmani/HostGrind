@@ -54,8 +54,8 @@ public sealed class RefundManagement
             {
                 if (existing.Amount != input.Amount || existing.Currency != input.Currency ||
                     existing.RefundedOn != input.RefundedOn || existing.Method != input.Method ||
-                    existing.Payer != input.Payer || existing.Reason != input.Reason?.Trim() ||
-                    existing.Reference != input.Reference?.Trim() || existing.PaymentId != input.PaymentId ||
+                    existing.Payer != input.Payer || existing.Reason != FinancialIdempotency.NormalizeText(input.Reason) ||
+                    existing.Reference != FinancialIdempotency.NormalizeText(input.Reference) || existing.PaymentId != input.PaymentId ||
                     await evidence.OriginalReferenceAsync(reservation.Id, existing.Id, existing.EvidenceFileId, "refund_evidence_attached", token) != input.EvidenceFileId)
                     throw new SecurityRequestException(409, "Idempotency key reused with different content.", "idempotency_conflict");
                 await transaction.CommitAsync(token);
@@ -63,6 +63,13 @@ public sealed class RefundManagement
             }
         }
 
+        await FinancialMutationGuard.EnsureClearAsync(repository.Database, reservation.Id, token);
+        throw FinancialMutationGuard.PreparationRequired();
+    }
+
+    internal async Task<RefundView> CreateLockedAsync(Reservation reservation, RefundWrite input,
+        string? key, CancellationToken token)
+    {
         if (input.Amount <= 0) throw new SecurityRequestException(400, "Refund amount must be positive.", "refund_amount_invalid");
         if (input.Currency != "MAD") throw new SecurityRequestException(400, "Unsupported currency.", "refund_currency_invalid");
         if (string.IsNullOrWhiteSpace(input.Reason)) throw new SecurityRequestException(400, "A refund reason is required.", "refund_reason_required");
@@ -105,7 +112,7 @@ public sealed class RefundManagement
             Payer = input.Payer,
             Method = input.Method,
             Reason = input.Reason.Trim(),
-            Reference = input.Reference?.Trim(),
+            Reference = FinancialIdempotency.NormalizeText(input.Reference),
             EvidenceFileId = input.EvidenceFileId,
             IdempotencyKey = key,
         };
@@ -114,7 +121,6 @@ public sealed class RefundManagement
         reservation.PaymentStatus = FinancialPaymentStatus.Derive(entitlement, effectivePayments, effectiveRefunds + refund.Amount);
         audit.Record("refund_recorded", "Reservation", reservation.Id);
         await repository.Database.SaveChangesAsync(token);
-        await transaction.CommitAsync(token);
         return ToView(refund);
     }
 

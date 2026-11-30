@@ -12,6 +12,8 @@ import { PortfolioApi } from '../properties/portfolio-api';
 import { Reservation } from './booking-models';
 import { CancellationApi } from './cancellation-api';
 import { FinancialOperationCoordinator } from './financial-operation-coordinator';
+import { DurableFinancialFlow } from './durable-financial-flow';
+import { CancellationOperationIntent, FinancialOperationContext } from './financial-operations-api';
 import { cancellationText, registerCancellationCopy } from './cancellation-copy';
 import {
   CancellationView, CancellationWrite, cancellationInitiators,
@@ -135,11 +137,14 @@ export class CancellationWorkflow {
   readonly reservationId = input.required<string>();
   readonly canManage = input(true);
   readonly embedded = input(false);
+  readonly observedContext = input<FinancialOperationContext | null>(null);
+  readonly discoveryBlocked = input(false);
   readonly success = output<void>();
   readonly cancelled = output<void>();
 
   private readonly api = inject(CancellationApi);
   private readonly operations = inject(FinancialOperationCoordinator);
+  private readonly flow = inject(DurableFinancialFlow);
   private readonly portfolio = inject(PortfolioApi);
   private readonly prefs = inject(Preferences);
   private readonly translator = inject(TranslocoService);
@@ -251,8 +256,8 @@ export class CancellationWorkflow {
   protected reload(): void { void this.load(this.organization(), this.reservationId()); }
 
   protected review(): void {
-    if (this.pendingUnresolved() || !this.operations.canMutate(this.organization(), this.reservationId(), 'cancellation')) {
-      this.error.set('unresolved');
+    if (this.discoveryBlocked() || this.pendingUnresolved() || !this.operations.canMutate(this.organization(), this.reservationId(), 'cancellation')) {
+      this.error.set(this.discoveryBlocked() ? 'discovery_unavailable' : 'unresolved');
       return;
     }
     this.localError.set('');
@@ -303,11 +308,16 @@ export class CancellationWorkflow {
     const reservation = this.reservationId();
     this.busy.set(true);
     this.error.set('');
-    this.operations.begin(organization, reservation, 'cancellation', null, write, replay);
+    const intent: CancellationOperationIntent = {
+      kind: 'CancelReservation', version: write.version, initiator: write.initiator ?? 0,
+      reason: write.reason, retainedFee: write.retainedFee, actualPlatformFees: write.actualPlatformFees,
+      releaseRemainingNights: write.releaseRemainingNights, releaseDate: write.releaseDate,
+      acknowledgedWarnings: write.acknowledgedWarnings,
+    };
     try {
-      const result = await firstValueFrom(this.api.submit(organization, reservation, write));
-      this.operations.succeeded(organization, reservation, 'cancellation');
-      this.outcome.set(result);
+      await this.flow.run(organization, reservation,
+        { clientRequestId: this.newKey(), observedContext: this.observedContext() ?? { reservationVersion: write.version }, kind: 'CancelReservation', intent },
+        this.observedContext());
       this.stage.set('outcome');
       this.confirmOpen.set(false);
       this.form.controls.confirm.setValue(false);
@@ -318,6 +328,10 @@ export class CancellationWorkflow {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private newKey(): string {
+    return globalThis.crypto?.randomUUID?.() ?? `cancellation-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   }
 
   private write(version: string): CancellationWrite {

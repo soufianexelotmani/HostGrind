@@ -81,3 +81,7 @@ Targeted Vitest coverage: 16 payment UI tests (summary/unknown values, status, f
 ## Limitations
 
 The history endpoint has no server-provided total, sorting or filter contract. Evidence has no replacement/deletion workflow. Request-time PlatformPayout intent is not durable and is not external reconciliation. Checkpoint 6.5.6 completed comprehensive Angular financial acceptance and added scoped ambiguous-operation protection. Final closure removed acknowledgement as proof of failure, preserved the original key until successful replay, blocked incompatible cross-workflow mutations, and fixed dynamic localization of summary/history labels; see [Angular financial acceptance](PHASE_06_5_6_ANGULAR_FINANCIAL_ACCEPTANCE.md). Financial Playwright acceptance is 6.5.7 and Owner portal acceptance is 6.6.
+
+Checkpoint 6.5.6-R.4 replaced the fresh legacy payment, correction and reversal calls with typed durable preparation and explicit execution through the shared flow; recovery, discovery failures and the FR/EN/AR recovery copy are documented in [R.4 durable recovery](PHASE_06_5_6_R4_ANGULAR_DURABLE_RECOVERY.md). Mandatory preparation cutover was not activated.
+
+R.4.1 subsequently activated mandatory preparation; R.6 records final implementation acceptance and the outstanding runtime verification. See [R.6 final acceptance](PHASE_06_5_6_R6_FINAL_ACCEPTANCE.md).

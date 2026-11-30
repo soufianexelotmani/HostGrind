@@ -329,12 +329,13 @@ public sealed class ReservationLifecycle
             ?? throw Missing();
         await transactions.ExecuteAsync([propertyId], async properties =>
         {
-            if (action is ReservationAction.Confirm or ReservationAction.Extend or ReservationAction.Expire)
-            {
+            var configurationLockRequired = action is ReservationAction.Confirm or ReservationAction.Extend or ReservationAction.Expire;
+            if (configurationLockRequired)
                 await locks.LockResourceAsync("property:" + propertyId, token);
-                await locks.LockFinancialAsync(id, token);
+            await locks.LockFinancialAsync(id, token);
+            if (configurationLockRequired)
                 await repository.Database.Entry(properties[propertyId]).ReloadAsync(token);
-            }
+            await FinancialMutationGuard.EnsureClearAsync(repository.Database, id, token);
             var row = await repository.Reservations.SingleOrDefaultAsync(item => item.Id == id, token) ?? throw Missing();
             if (row.PropertyId != propertyId || version is not { Length: 8 } || !row.RowVersion.SequenceEqual(version))
                 throw AvailabilityTransactions.Stale();

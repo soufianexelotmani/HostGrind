@@ -1,5 +1,6 @@
 using FluentValidation;
 using HostGrid.Api.DTOs.Auth;
+using HostGrid.Api.DTOs.Booking;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -60,6 +61,18 @@ internal sealed class SecurityValidationFilter(IServiceProvider services) : IAsy
         Add<OrganizationRequest>(services, rules => {
             rules.RuleFor(row => row.Name).NotEmpty().MaximumLength(200);
             rules.RuleFor(row => row.Reference).NotEmpty().MaximumLength(40);
+        });
+        Add<FinancialOperationPrepareRequest>(services, rules => {
+            rules.RuleFor(request => request.ClientRequestId).NotEmpty().Must(value => value != Guid.Empty)
+                .WithMessage("A client request identity is required.");
+            rules.RuleFor(request => request.ObservedContext).NotNull();
+            rules.RuleFor(request => request.ObservedContext!.ReservationVersion).NotEmpty().MaximumLength(64);
+            rules.RuleFor(request => request.ObservedContext!.LatestOperationVersion).MaximumLength(64);
+            rules.RuleFor(request => request.ObservedContext!.LatestPaymentVersion).MaximumLength(64);
+            rules.RuleFor(request => request.ObservedContext!.LatestRefundVersion).MaximumLength(64);
+            rules.RuleFor(request => request.Kind).Must(kind => Enum.IsDefined(typeof(FinancialOperationKind), kind))
+                .WithMessage("The financial operation kind is not supported.");
+            rules.RuleFor(request => request.Intent).NotNull();
         });
     }
 

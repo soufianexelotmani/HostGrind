@@ -47,6 +47,20 @@ The inline refund form was replaced by focused `RefundSummary`, `RefundHistory`,
 
 Comprehensive Angular financial tests are 6.5.6, financial Playwright acceptance is 6.5.7, final documentation/performance is 6.5.8 and final acceptance is 6.5.9. No payment processing, transfer ledger, reconciliation, refund reassignment, closure generation, owner payouts, expense management, adjustment engine or Phase 7 feature was introduced.
 
-Checkpoint 6.5.6 added the shared `FinancialOperationCoordinator` for ambiguous payment, correction, reversal, cancellation and refund operations. Unresolved state, exact keys and exact request bodies survive dialog close, tab switch and in-app component recreation; a full browser reload remains a documented limitation. Final closure corrected unsafe acknowledgement, cross-operation bypasses, replay error classification and dynamic localization of PaymentSummary/PaymentHistory. Cross-feature integration, precision and safety evidence is recorded in [Angular financial acceptance](PHASE_06_5_6_ANGULAR_FINANCIAL_ACCEPTANCE.md).
+Checkpoint 6.5.6 added the shared `FinancialOperationCoordinator` for ambiguous payment, correction, reversal, cancellation and refund operations. Unresolved state, exact keys and exact request bodies survive dialog close, tab switch and in-app component recreation; a full browser reload was a documented limitation at that checkpoint; it is superseded by the R.4 durable recovery API and UI, whose runtime behavior remains unverified. Final closure corrected unsafe acknowledgement, cross-operation bypasses, replay error classification and dynamic localization of PaymentSummary/PaymentHistory. Cross-feature integration, precision and safety evidence is recorded in [Angular financial acceptance](PHASE_06_5_6_ANGULAR_FINANCIAL_ACCEPTANCE.md).
 
 See [payment management](RESERVATION_PAYMENTS.md), [cancellation management](RESERVATION_CANCELLATIONS.md) and [refund management](RESERVATION_REFUNDS.md) for API integration, workflows and verification detail.
+
+## 6.5.6-R.4 durable recovery UI
+
+All five mutations now prepare and execute through the [financial operations API](../frontend/src/app/features/bookings/financial-operations-api.ts) using a shared [durable flow](../frontend/src/app/features/bookings/durable-financial-flow.ts). Authoritative discovery gates affected writes, the [coordinator](../frontend/src/app/features/bookings/financial-operation-coordinator.ts) separates local and durable states, and contextual Prepared/Succeeded/Rejected/Abandoned/blocker/unavailable recovery states are rendered in the financial panel. Build and static verification passed; browser runtime behavior and test-fixture migration remain outstanding. See [R.4 durable recovery](PHASE_06_5_6_R4_ANGULAR_DURABLE_RECOVERY.md).
+
+Checkpoint R.4.1 activated mandatory preparation server-side; all production paths already use the durable protocol, and the `financial_preparation_required` guidance is localized in FR/EN/AR. End-to-end behavior remains unverified. See [R.4.1 cutover](PHASE_06_5_6_R4_1_MANDATORY_PREPARATION_CUTOVER.md).
+
+R.6 closed the implementation: all five payment, correction and reversal paths are durable only, with runtime acceptance still outstanding. See [R.6 final acceptance](PHASE_06_5_6_R6_FINAL_ACCEPTANCE.md).
+
+6.5.7 verified the five durable paths at runtime against actual HTTP/SQL, including correction result IDs, reversal without refund, mandatory preparation and evidence behavior; browser-level reload/tab/theme checks remain pending. See [6.5.7 functional acceptance](PHASE_06_5_7_FINANCIAL_FUNCTIONAL_ACCEPTANCE.md).
+
+6.5.8 captured 14 real browser screenshots across desktop/tablet/mobile, light/dark and Arabic RTL, plus discovery-failure and recovery panels. Performance measurements and bundle verification are recorded in [6.5.8 UI/performance](PHASE_06_5_8_FINANCIAL_UI_PERFORMANCE.md). Browser-level lost-response, multi-tab and session checks remain incomplete.
+
+6.5.9 module closure records the final acceptance matrix, verification debt and 6.6 read-only Owner portal handoff. See [6.5.9 final acceptance](PHASE_06_5_9_FINAL_FINANCIAL_ACCEPTANCE.md) and [technical debt](TECHNICAL_DEBT.md).

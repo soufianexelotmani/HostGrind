@@ -69,3 +69,7 @@ Use a disposable LocalDB catalog, Mailpit and fictitious accounts for manual ver
 ## Limitations
 
 No cancellation preview endpoint exists, so the pre-submit financial consequence is explicitly an estimate. No cancellation editing, reversal, automatic refund, refund reassignment, transfer ledger, closure generation, payouts, expenses, adjustment engine or Phase 7 behavior was added. Checkpoint 6.5.6 completed comprehensive Angular financial acceptance and preserved the exact original cancellation body across component recreation. Final closure kept ambiguity after replay 401/403/conflict and required explicit reconciliation; see [Angular financial acceptance](PHASE_06_5_6_ANGULAR_FINANCIAL_ACCEPTANCE.md). Financial Playwright acceptance is 6.5.7 and Owner portal acceptance is 6.6.
+
+Checkpoint 6.5.6-R.4 migrated fresh cancellations to durable prepare/execute using the existing version, fees, release and confirmation rules; recovery refreshes lifecycle, financial and calendar data. Mandatory preparation cutover was not activated. See [R.4 durable recovery](PHASE_06_5_6_R4_ANGULAR_DURABLE_RECOVERY.md).
+
+R.4.1 subsequently activated mandatory preparation; R.6 records final implementation acceptance and the outstanding runtime verification. See [R.6 final acceptance](PHASE_06_5_6_R6_FINAL_ACCEPTANCE.md).

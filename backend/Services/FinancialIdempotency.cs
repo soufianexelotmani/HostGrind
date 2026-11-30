@@ -6,6 +6,8 @@ namespace HostGrid.Api.Services;
 
 internal static class FinancialIdempotency
 {
+    internal static string? NormalizeText(string? value) => value?.Trim();
+
     internal static string? NormalizeKey(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;

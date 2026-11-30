@@ -1609,6 +1609,124 @@ namespace HostGrid.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("HostGrid.Api.Entities.Finance.FinancialOperation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("CancellationBasis")
+                        .HasColumnType("binary(12)");
+
+                    b.Property<Guid>("ClientRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2(7)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2(7)");
+
+                    b.Property<long>("CreationOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("CreationOrder"));
+
+                    b.Property<byte[]>("Fingerprint")
+                        .IsRequired()
+                        .HasColumnType("binary(32)");
+
+                    b.Property<short>("FingerprintVersion")
+                        .HasColumnType("smallint");
+
+                    b.Property<Guid>("InitiatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("OrganizationId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("OriginalPaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PreparedIntent")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("ReservationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ResolvedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ResultCancellationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ResultCode")
+                        .HasMaxLength(80)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(80)");
+
+                    b.Property<Guid?>("ResultPaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ResultRefundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<byte>("State")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InitiatedBy");
+
+                    b.HasIndex("ResolvedBy");
+
+                    b.HasIndex("OrganizationId", "OriginalPaymentId", "ReservationId");
+
+                    b.HasIndex("OrganizationId", "ReservationId", "ClientRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_FinancialOperation_ClientIdentity");
+
+                    b.HasIndex("OrganizationId", "ReservationId", "CreationOrder")
+                        .IsDescending(false, false, true);
+
+                    b.HasIndex("OrganizationId", "ResultCancellationId", "ReservationId");
+
+                    b.HasIndex("OrganizationId", "ResultPaymentId", "ReservationId");
+
+                    b.HasIndex("OrganizationId", "ResultRefundId", "ReservationId");
+
+                    b.HasIndex("OrganizationId", "ReservationId", "CompletedAt", "Id")
+                        .IsDescending(false, false, true, true)
+                        .HasFilter("[CompletedAt] IS NOT NULL");
+
+                    b.HasIndex(new[] { "OrganizationId", "ReservationId" }, "UX_FinancialOperation_PreparedReservation")
+                        .IsUnique()
+                        .HasFilter("[State] = 1");
+
+                    b.ToTable("FinancialOperation", "finance", t =>
+                        {
+                            t.HasCheckConstraint("CK_FinancialOperation_CancellationBasis", "([Kind] = 3 AND [CancellationBasis] IS NOT NULL) OR ([Kind] <> 3 AND [CancellationBasis] IS NULL)");
+
+                            t.HasCheckConstraint("CK_FinancialOperation_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND\n[ClientRequestId] <> '00000000-0000-0000-0000-000000000000' AND\n[OrganizationId] <> '00000000-0000-0000-0000-000000000000' AND\n[ReservationId] <> '00000000-0000-0000-0000-000000000000' AND\n[InitiatedBy] <> '00000000-0000-0000-0000-000000000000' AND [FingerprintVersion] > 0");
+
+                            t.HasCheckConstraint("CK_FinancialOperation_KindState", "[Kind] BETWEEN 1 AND 5 AND [State] BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("CK_FinancialOperation_ResultShape", "([State] <> 2 AND [OriginalPaymentId] IS NULL AND [ResultPaymentId] IS NULL\n    AND [ResultRefundId] IS NULL AND [ResultCancellationId] IS NULL\n    AND ([State] <> 4 OR [ResultCode] = 'financial_operation_abandoned'))\nOR\n([State] = 2 AND [ResultCode] IS NOT NULL AND (\n    ([Kind] = 1 AND [ResultCode] = 'payment_recorded' AND [ResultPaymentId] IS NOT NULL\n        AND [OriginalPaymentId] IS NULL AND [ResultRefundId] IS NULL AND [ResultCancellationId] IS NULL)\n    OR ([Kind] = 2 AND [ResultCode] = 'refund_recorded' AND [ResultRefundId] IS NOT NULL\n        AND [OriginalPaymentId] IS NULL AND [ResultPaymentId] IS NULL AND [ResultCancellationId] IS NULL)\n    OR ([Kind] = 3 AND [ResultCode] = 'reservation_cancelled' AND [ResultCancellationId] IS NOT NULL\n        AND [OriginalPaymentId] IS NULL AND [ResultPaymentId] IS NULL AND [ResultRefundId] IS NULL)\n    OR ([Kind] = 4 AND [ResultCode] = 'payment_corrected' AND [OriginalPaymentId] IS NOT NULL\n        AND [ResultPaymentId] IS NOT NULL AND [OriginalPaymentId] <> [ResultPaymentId]\n        AND [ResultRefundId] IS NULL AND [ResultCancellationId] IS NULL)\n    OR ([Kind] = 5 AND [ResultCode] = 'payment_reversed' AND [OriginalPaymentId] IS NOT NULL\n        AND [ResultPaymentId] IS NULL AND [ResultRefundId] IS NULL AND [ResultCancellationId] IS NULL)))");
+
+                            t.HasCheckConstraint("CK_FinancialOperation_StateShape", "([State] = 1 AND [PreparedIntent] IS NOT NULL AND ISJSON([PreparedIntent]) = 1\n    AND DATALENGTH([PreparedIntent]) <= 16384\n    AND [CompletedAt] IS NULL AND [ResolvedBy] IS NULL AND [ResultCode] IS NULL)\nOR\n([State] <> 1 AND [PreparedIntent] IS NULL\n    AND [CompletedAt] IS NOT NULL AND [CompletedAt] >= [CreatedAt]\n    AND [ResolvedBy] IS NOT NULL AND [ResultCode] IS NOT NULL\n    AND [ResolvedBy] <> '00000000-0000-0000-0000-000000000000'\n    AND DATALENGTH([ResultCode]) > 0\n    AND [ResultCode] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^a-z0-9_]%'\n    AND DATALENGTH([ResultCode]) = LEN([ResultCode])\n    AND ([State] = 4 OR [ResolvedBy] = [InitiatedBy]))");
+                        });
+                });
+
             modelBuilder.Entity("HostGrid.Api.Entities.Finance.FinancialTransaction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4156,6 +4274,51 @@ namespace HostGrid.Api.Data.Migrations
                         .HasPrincipalKey("OrganizationId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("HostGrid.Api.Entities.Finance.FinancialOperation", b =>
+                {
+                    b.HasOne("HostGrid.Api.Entities.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("InitiatedBy")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HostGrid.Api.Entities.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedBy")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("HostGrid.Api.Entities.Booking.Reservation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "ReservationId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HostGrid.Api.Entities.Booking.ReservationPayment", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "OriginalPaymentId", "ReservationId")
+                        .HasPrincipalKey("OrganizationId", "Id", "ReservationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("HostGrid.Api.Entities.Booking.ReservationCancellation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "ResultCancellationId", "ReservationId")
+                        .HasPrincipalKey("OrganizationId", "Id", "ReservationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("HostGrid.Api.Entities.Booking.ReservationPayment", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "ResultPaymentId", "ReservationId")
+                        .HasPrincipalKey("OrganizationId", "Id", "ReservationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("HostGrid.Api.Entities.Booking.ReservationRefund", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "ResultRefundId", "ReservationId")
+                        .HasPrincipalKey("OrganizationId", "Id", "ReservationId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("HostGrid.Api.Entities.Finance.FinancialTransaction", b =>

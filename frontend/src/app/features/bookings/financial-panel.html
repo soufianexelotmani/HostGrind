@@ -4,13 +4,52 @@
   @if (error()) { <p role="alert" class="field-error">{{ pt(error()) }}</p> }
   @if (result()) { <p role="status">{{ pt(result()) }}</p> }
 
+  @if (discoveryError()) {
+    <section class="dashboard-panel grid gap-3" role="alert">
+      <p>{{ pt('discovery_unavailable') }}</p>
+      <p>{{ pt('mutations_blocked') }}</p>
+      <button type="button" class="hg-secondary" (click)="retryDiscovery()">{{ pt('retry') }}</button>
+    </section>
+  }
+
+  @if (recovery(); as operation) {
+    <section class="dashboard-panel grid gap-3" [attr.aria-label]="pt('recovery')">
+      <h3>{{ pt('recovery') }}</h3>
+      @if (operation.state === 'Prepared') {
+        <p role="status">{{ pt('prepared_operation') }} · {{ operation.kind }}</p>
+        <p class="hint">{{ pt('uncertain_execution') }}</p>
+        @if (recoveryVerified() && !recoveryOwned()) { <p role="status">{{ pt('other_manager_blocker') }}</p> }
+        <div class="actions">
+          <button type="button" class="hg-secondary" [disabled]="recoveryBusy()" (click)="verifyRecovery()">{{ pt('verify_result') }}</button>
+          @if (recoveryOwned()) {
+            <button type="button" class="portfolio-button" [disabled]="recoveryBusy()" (click)="resumeRecovery()">{{ pt('resume_operation') }}</button>
+          }
+          <button type="button" class="hg-secondary" [disabled]="recoveryBusy()" (click)="abandonRecovery()">{{ pt('safely_abandon') }}</button>
+        </div>
+      } @else {
+        <p role="status">{{ operation.state === 'Succeeded' ? pt('successful_recovery') : pt('definitive_rejection') }}</p>
+        @if (operation.resultCode) { <p class="hint">{{ pt(operation.resultCode === 'financial_operation_abandoned' ? 'safely_abandon' : operation.resultCode) }}</p> }
+        <button type="button" class="hg-secondary" (click)="retryDiscovery()">{{ pt('verify_result') }}</button>
+      }
+    </section>
+  }
+
+  @if (recentOperations().length) {
+    <section class="dashboard-panel grid gap-3" [attr.aria-label]="pt('recent_successful_operation')">
+      <h3>{{ pt('recent_successful_operation') }}</h3>
+      @for (item of recentOperations(); track item.operationId) {
+        <p class="hint">{{ item.kind }} · {{ item.resultCode ? pt(item.resultCode === 'financial_operation_abandoned' ? 'safely_abandon' : item.resultCode) : pt('successful_recovery') }}</p>
+      }
+    </section>
+  }
+
   <div class="actions">
     @if (canManage()) {
-      <button type="button" class="hg-secondary" (click)="startPayment()">{{ pt('recordPayment') }}</button>
+      <button type="button" class="hg-secondary" [disabled]="discoveryBlocked()" (click)="startPayment()">{{ pt('recordPayment') }}</button>
       @if (cancelEligible()) {
-        <button type="button" class="hg-secondary" (click)="openCancellation()">{{ cancellationTitle() }}</button>
+        <button type="button" class="hg-secondary" [disabled]="discoveryBlocked()" (click)="openCancellation()">{{ cancellationTitle() }}</button>
       }
-      <button type="button" class="hg-secondary" (click)="openDialog('refund')">{{ refundTitle() }}</button>
+      <button type="button" class="hg-secondary" [disabled]="discoveryBlocked()" (click)="openDialog('refund')">{{ refundTitle() }}</button>
     } @else {
       <p class="hint">{{ pt('forbiddenHint') }}</p>
     }
@@ -82,7 +121,10 @@
     }
     @case ('cancellation') {
       <hg-cancellation-workflow [organization]="organization()" [reservationId]="reservationId()"
-        [canManage]="canManage()" (success)="onCancellationSuccess()" (cancelled)="cancelDialog()"/>
+        [canManage]="canManage()"
+        [observedContext]="observedContext()"
+        [discoveryBlocked]="discoveryBlocked()"
+        (success)="onCancellationSuccess()" (cancelled)="cancelDialog()"/>
     }
     @case ('refund') {
       <hg-refund-workflow
@@ -92,6 +134,8 @@
         [payments]="payments()"
         [cancellation]="cancellation()"
         [canManage]="canManage()"
+        [observedContext]="observedContext()"
+        [discoveryBlocked]="discoveryBlocked()"
         (success)="onRefundSuccess()"
         (reconcile)="onRefundReconcile()"
         (cancelled)="cancelDialog()"/>

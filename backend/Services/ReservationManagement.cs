@@ -126,7 +126,11 @@ public sealed class ReservationManagement
                 await locks.LockFinancialAsync(id, token);
                 await repository.Database.Entry(property).ReloadAsync(token);
                 var current = original is null ? null : await FindAsync(id, token);
-                if (current is not null) await ValidateRevisionAsync(original!, current, input, token);
+                if (current is not null)
+                {
+                    await FinancialMutationGuard.EnsureClearAsync(repository.Database, id, token);
+                    await ValidateRevisionAsync(original!, current, input, token);
+                }
                 await availability.ValidateBookingAsync(property, dates, input.Adults, input.Children, current?.Id, token, history is not null);
                 if (!await guests.Guests.AnyAsync(row => row.Id == input.GuestId, token)) throw GuestManagement.Missing();
                 var prior = current is null ? null : await LatestAsync(id, token);

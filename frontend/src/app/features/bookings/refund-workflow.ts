@@ -10,6 +10,8 @@ import { paymentText } from './payment-copy';
 import { FinancialSummaryView, holderKey, methodKey, PaymentView } from './payment-models';
 import { FileView } from './payment-models';
 import { FinancialOperationCoordinator } from './financial-operation-coordinator';
+import { DurableFinancialFlow } from './durable-financial-flow';
+import { FinancialOperationContext, RefundOperationIntent } from './financial-operations-api';
 import { registerRefundCopy, refundText } from './refund-copy';
 import { RefundApi } from './refund-api';
 import { RefundRecordForm } from './refund-record-form';
@@ -78,12 +80,15 @@ export class RefundWorkflow {
   readonly payments = input<readonly PaymentView[]>([]);
   readonly cancellation = input<CancellationView | null>(null);
   readonly canManage = input(true);
+  readonly observedContext = input<FinancialOperationContext | null>(null);
+  readonly discoveryBlocked = input(false);
   readonly success = output<void>();
   readonly cancelled = output<void>();
   readonly reconcile = output<void>();
 
   private readonly api = inject(RefundApi);
   private readonly operations = inject(FinancialOperationCoordinator);
+  private readonly flow = inject(DurableFinancialFlow);
   private readonly prefs = inject(Preferences);
   private readonly translator = inject(TranslocoService);
   private readonly form = viewChild(RefundRecordForm);
@@ -101,6 +106,7 @@ export class RefundWorkflow {
   });
 
   private lastFile: File | null = null;
+  private lastRequestId: string | null = null;
 
   constructor() {
     registerRefundCopy(this.translator);
@@ -124,8 +130,8 @@ export class RefundWorkflow {
   protected short(id: string): string { return id.slice(0, 8); }
 
   protected review(write: RefundWrite): void {
-    if (this.pendingUnresolved() || !this.operations.canMutate(this.organization(), this.reservationId(), 'refund')) {
-      this.error.set('unresolved');
+    if (this.discoveryBlocked() || this.pendingUnresolved() || !this.operations.canMutate(this.organization(), this.reservationId(), 'refund')) {
+      this.error.set(this.discoveryBlocked() ? 'discovery_unavailable' : 'unresolved');
       return;
     }
     this.error.set('');
@@ -167,25 +173,31 @@ export class RefundWorkflow {
     this.busy.set(true);
     this.error.set('');
     this.result.set('');
-    this.operations.begin(organization, reservation, 'refund', write.idempotencyKey, write, replay);
+    const intent: RefundOperationIntent = {
+      kind: 'RecordRefund', amount: write.amount, currency: 'MAD', refundedOn: write.refundedOn,
+      method: write.method, payer: write.payer, reason: write.reason, reference: write.reference,
+      evidenceFileId: write.evidenceFileId, paymentId: write.paymentId,
+    };
+    const clientRequestId = replay ? this.lastRequestId ?? this.localKey() : this.newKey();
+    this.lastRequestId = clientRequestId;
     try {
-      const created = await firstValueFrom(this.api.create(organization, reservation, write));
-      if (file) {
-        try { await firstValueFrom(this.api.uploadEvidence(organization, reservation, created.id, file)); }
+      const executed = await this.flow.run(organization, reservation,
+        { clientRequestId, observedContext: this.observedContext() ?? { reservationVersion: '' }, kind: 'RecordRefund', intent },
+        this.observedContext());
+      const refundId = executed.status.result?.refundId ?? null;
+      if (file && refundId) {
+        try { await firstValueFrom(this.api.uploadEvidence(organization, reservation, refundId, file)); }
         catch { this.result.set('partialSuccess'); }
       } else {
         this.result.set('saved');
       }
-      this.operations.succeeded(organization, reservation, 'refund');
       this.lastFile = null;
       this.draft.set(null);
       this.confirmOpen.set(false);
       this.success.emit();
     } catch (error) {
-      this.operations.classifyFailure(organization, reservation, 'refund', this.errorCode(error),
-        this.statusOf(error), this.isAmbiguous(error));
-      this.confirmOpen.set(false);
       this.setError(error);
+      this.confirmOpen.set(false);
     } finally {
       this.busy.set(false);
     }

@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HostGrid.Api.Repositories;
 
-internal sealed class AvailabilityRepository(HostGridDbContext database, ITenantContext tenant)
+public sealed class AvailabilityRepository(HostGridDbContext database, ITenantContext tenant)
 {
     internal HostGridDbContext Database => database;
     internal DbSet<Reservation> Reservations => database.Set<Reservation>();

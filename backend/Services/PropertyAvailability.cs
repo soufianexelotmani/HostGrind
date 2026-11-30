@@ -16,11 +16,13 @@ public sealed class PropertyAvailability
     private readonly PortfolioAccess access;
     private readonly PortfolioAudit audit;
     private readonly TimeProvider clock;
+    private readonly AuthenticationRepository locks;
 
     internal PropertyAvailability(AvailabilityRepository repository, AvailabilityTransactions transactions,
-        PortfolioRepository portfolio, PortfolioAccess access, PortfolioAudit audit, TimeProvider clock)
-        => (this.repository, this.transactions, this.portfolio, this.access, this.audit, this.clock) =
-            (repository, transactions, portfolio, access, audit, clock);
+        PortfolioRepository portfolio, PortfolioAccess access, PortfolioAudit audit, TimeProvider clock,
+        AuthenticationRepository locks)
+        => (this.repository, this.transactions, this.portfolio, this.access, this.audit, this.clock, this.locks) =
+            (repository, transactions, portfolio, access, audit, clock, locks);
 
     internal async Task<AvailabilityView> QueryAsync(Guid propertyId, StayDates dates, CancellationToken token)
     {
@@ -63,6 +65,8 @@ public sealed class PropertyAvailability
         var original = await FindReservationAsync(id, token);
         await transactions.ExecuteAsync([original.PropertyId, destination], async properties =>
         {
+            await locks.LockFinancialAsync(id, token);
+            await FinancialMutationGuard.EnsureClearAsync(repository.Database, id, token);
             var current = await FindReservationAsync(id, token);
             Match(current, original.PropertyId, version);
             var moving = current.PropertyId != destination;
@@ -122,6 +126,8 @@ public sealed class PropertyAvailability
         var original = await FindReservationAsync(id, token);
         await transactions.ExecuteAsync([original.PropertyId], async _ =>
         {
+            await locks.LockFinancialAsync(id, token);
+            await FinancialMutationGuard.EnsureClearAsync(repository.Database, id, token);
             var current = await repository.Reservations.SingleOrDefaultAsync(row => row.Id == id, token)
                 ?? throw MissingReservation();
             Match(current, original.PropertyId, version);

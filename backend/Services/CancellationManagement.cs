@@ -46,85 +46,93 @@ public sealed class CancellationManagement
                     return;
                 }
             }
-            if (input.Version is not { Length: 8 } || !row.RowVersion.SequenceEqual(input.Version))
-                throw AvailabilityTransactions.Stale();
-            if (row.Status is not (ReservationStatus.Pending or ReservationStatus.Confirmed))
-                throw new SecurityRequestException(409, "This reservation cannot be cancelled.", "reservation_cancellation_not_allowed");
-            if (string.IsNullOrWhiteSpace(input.Reason))
-                throw new SecurityRequestException(400, "A cancellation reason is required.", "cancellation_reason_required");
-            if (input.Initiator is not { } initiator || !Enum.IsDefined(initiator))
-                throw new SecurityRequestException(400, "A valid cancellation initiator is required.", "cancellation_initiator_required");
-            if (input.RetainedFee < 0) throw new SecurityRequestException(400, "Retained fee cannot be negative.", "cancellation_retained_fee_invalid");
-            if (input.ActualPlatformFees is < 0)
-                throw new SecurityRequestException(400, "Platform fees cannot be negative.", "cancellation_platform_fees_invalid");
-            if (input.ActualPlatformFees > input.RetainedFee)
-                throw new SecurityRequestException(409, "Platform fees exceed retained revenue.", "cancellation_platform_fees_exceed_revenue");
-            if (row.Status == ReservationStatus.Pending && row.CommissionRateSnapshot is null && input.RetainedFee > 0m)
-                throw new SecurityRequestException(409, "Retained fees require an original commission snapshot.", "cancellation_commission_snapshot_required");
-            if (await portfolio.HasClosedPeriodAsync(row.PropertyId, new(row.CheckInDate, row.CheckOutDate), token))
-                throw new SecurityRequestException(409, "This change affects a closed financial period.", "financial_period_closed");
-
-            decimal? netRevenue = null, commission = null;
-            if (row.CommissionRateSnapshot is { } rate)
-            {
-                var platformFees = input.ActualPlatformFees ?? 0m;
-                netRevenue = input.RetainedFee - platformFees;
-                commission = decimal.Round(netRevenue.Value * rate / 100m, 2, MidpointRounding.AwayFromZero);
-            }
-
-            var payments = await repository.Database.Set<ReservationPayment>().Where(p => p.ReservationId == row.Id && !p.IsReversed).ToListAsync(token);
-            var refunds = await repository.Database.Set<ReservationRefund>().Where(r => r.ReservationId == row.Id && !r.IsReversed).ToListAsync(token);
-            var effectivePayments = payments.Sum(p => p.Amount);
-            var effectiveRefunds = refunds.Sum(r => r.Amount);
-            var netCash = effectivePayments - effectiveRefunds;
-            decimal? outstanding = null, refundPayable = null;
-            if (input.RetainedFee > 0 || netCash > 0)
-            {
-                outstanding = input.RetainedFee - netCash; if (outstanding < 0) { refundPayable = -outstanding.Value; outstanding = 0; }
-            }
-
-            var now = clock.GetUtcNow();
-            var releasedFrom = EffectiveReleaseDate(row, input, now);
-            if (releasedFrom.HasValue) await availability.ReleaseNightsAsync(row, releasedFrom.Value, now, token);
-
-            var oldStatus = row.Status;
-            row.Status = ReservationStatus.Cancelled;
-            row.PaymentStatus = FinancialPaymentStatus.Derive(input.RetainedFee, effectivePayments, effectiveRefunds);
-            var cancellation = new ReservationCancellation
-            {
-                OrganizationId = row.OrganizationId,
-                ReservationId = row.Id,
-                Initiator = initiator,
-                Reason = input.Reason.Trim(),
-                CancelledAt = now.UtcDateTime,
-                RecordedAt = now.UtcDateTime,
-                RecordedBy = access.Actor,
-                RetainedFee = input.RetainedFee,
-                ActualPlatformFees = input.ActualPlatformFees,
-                NetCancellationRevenue = netRevenue,
-                CancellationCommission = commission,
-                OutstandingBalance = outstanding,
-                RefundPayable = refundPayable,
-                AvailabilityReleasedFrom = releasedFrom,
-            };
-            repository.Database.Add(cancellation);
-
-            repository.Database.Add(new ReservationStatusHistory
-            {
-                OrganizationId = row.OrganizationId, ReservationId = row.Id, ActorId = access.Actor,
-                OldStatus = oldStatus,
-                NewStatus = ReservationStatus.Cancelled, ActionCode = "cancelled", EffectiveAt = now.UtcDateTime,
-                ChangedAt = now.UtcDateTime, Reason = input.Reason.Trim(), ReleasedFrom = releasedFrom,
-                AcknowledgedWarnings = input.AcknowledgedWarnings is null ? null : string.Join(",", input.AcknowledgedWarnings),
-            });
-
-            row.UpdatedAt = now.UtcDateTime;
-            audit.Record("reservation_cancelled", "Reservation", row.Id, newValues:
-                JsonSerializer.Serialize(new ReplayDetails(input.ReleaseRemainingNights, NormalizeWarnings(input.AcknowledgedWarnings))));
+            await FinancialMutationGuard.EnsureClearAsync(repository.Database, reservationId, token);
+            throw FinancialMutationGuard.PreparationRequired();
         }, token);
 
         var cancellation = await repository.Database.Set<ReservationCancellation>().AsNoTracking().SingleAsync(c => c.ReservationId == reservationId, token);
         return ToView(cancellation);
+    }
+
+    internal async Task<ReservationCancellation> CancelLockedAsync(Reservation row, CancellationWrite input,
+        DateTimeOffset now, CancellationToken token)
+    {
+        if (input.Version is not { Length: 8 } || !row.RowVersion.SequenceEqual(input.Version))
+            throw AvailabilityTransactions.Stale();
+        if (row.Status is not (ReservationStatus.Pending or ReservationStatus.Confirmed))
+            throw new SecurityRequestException(409, "This reservation cannot be cancelled.", "reservation_cancellation_not_allowed");
+        if (string.IsNullOrWhiteSpace(input.Reason))
+            throw new SecurityRequestException(400, "A cancellation reason is required.", "cancellation_reason_required");
+        if (input.Initiator is not { } initiator || !Enum.IsDefined(initiator))
+            throw new SecurityRequestException(400, "A valid cancellation initiator is required.", "cancellation_initiator_required");
+        if (input.RetainedFee < 0) throw new SecurityRequestException(400, "Retained fee cannot be negative.", "cancellation_retained_fee_invalid");
+        if (input.ActualPlatformFees is < 0)
+            throw new SecurityRequestException(400, "Platform fees cannot be negative.", "cancellation_platform_fees_invalid");
+        if (input.ActualPlatformFees > input.RetainedFee)
+            throw new SecurityRequestException(409, "Platform fees exceed retained revenue.", "cancellation_platform_fees_exceed_revenue");
+        if (row.Status == ReservationStatus.Pending && row.CommissionRateSnapshot is null && input.RetainedFee > 0m)
+            throw new SecurityRequestException(409, "Retained fees require an original commission snapshot.", "cancellation_commission_snapshot_required");
+        if (await portfolio.HasClosedPeriodAsync(row.PropertyId, new(row.CheckInDate, row.CheckOutDate), token))
+            throw new SecurityRequestException(409, "This change affects a closed financial period.", "financial_period_closed");
+
+        decimal? netRevenue = null, commission = null;
+        if (row.CommissionRateSnapshot is { } rate)
+        {
+            var platformFees = input.ActualPlatformFees ?? 0m;
+            netRevenue = input.RetainedFee - platformFees;
+            commission = decimal.Round(netRevenue.Value * rate / 100m, 2, MidpointRounding.AwayFromZero);
+        }
+
+        var payments = await repository.Database.Set<ReservationPayment>().Where(p => p.ReservationId == row.Id && !p.IsReversed).ToListAsync(token);
+        var refunds = await repository.Database.Set<ReservationRefund>().Where(r => r.ReservationId == row.Id && !r.IsReversed).ToListAsync(token);
+        var effectivePayments = payments.Sum(p => p.Amount);
+        var effectiveRefunds = refunds.Sum(r => r.Amount);
+        var netCash = effectivePayments - effectiveRefunds;
+        decimal? outstanding = null, refundPayable = null;
+        if (input.RetainedFee > 0 || netCash > 0)
+        {
+            outstanding = input.RetainedFee - netCash; if (outstanding < 0) { refundPayable = -outstanding.Value; outstanding = 0; }
+        }
+
+        var releasedFrom = EffectiveReleaseDate(row, input, now);
+        if (releasedFrom.HasValue) await availability.ReleaseNightsAsync(row, releasedFrom.Value, now, token);
+
+        var oldStatus = row.Status;
+        row.Status = ReservationStatus.Cancelled;
+        row.PaymentStatus = FinancialPaymentStatus.Derive(input.RetainedFee, effectivePayments, effectiveRefunds);
+        var cancellation = new ReservationCancellation
+        {
+            Id = Guid.NewGuid(),
+            OrganizationId = row.OrganizationId,
+            ReservationId = row.Id,
+            Initiator = initiator,
+            Reason = input.Reason.Trim(),
+            CancelledAt = now.UtcDateTime,
+            RecordedAt = now.UtcDateTime,
+            RecordedBy = access.Actor,
+            RetainedFee = input.RetainedFee,
+            ActualPlatformFees = input.ActualPlatformFees,
+            NetCancellationRevenue = netRevenue,
+            CancellationCommission = commission,
+            OutstandingBalance = outstanding,
+            RefundPayable = refundPayable,
+            AvailabilityReleasedFrom = releasedFrom,
+        };
+        repository.Database.Add(cancellation);
+
+        repository.Database.Add(new ReservationStatusHistory
+        {
+            OrganizationId = row.OrganizationId, ReservationId = row.Id, ActorId = access.Actor,
+            OldStatus = oldStatus,
+            NewStatus = ReservationStatus.Cancelled, ActionCode = "cancelled", EffectiveAt = now.UtcDateTime,
+            ChangedAt = now.UtcDateTime, Reason = input.Reason.Trim(), ReleasedFrom = releasedFrom,
+            AcknowledgedWarnings = input.AcknowledgedWarnings is null ? null : string.Join(",", input.AcknowledgedWarnings),
+        });
+
+        row.UpdatedAt = now.UtcDateTime;
+        audit.Record("reservation_cancelled", "Reservation", row.Id, newValues:
+            JsonSerializer.Serialize(new ReplayDetails(input.ReleaseRemainingNights, NormalizeWarnings(input.AcknowledgedWarnings))));
+        return cancellation;
     }
 
     private async Task ValidateReplayAsync(Reservation row, ReservationCancellation existing, CancellationWrite input,
@@ -159,15 +167,19 @@ public sealed class CancellationManagement
     }
 
     private static DateOnly? EffectiveReleaseDate(Reservation row, CancellationWrite input, DateTimeOffset reference)
+        => EffectiveReleaseDate(row.CheckInDate, row.CheckOutDate, input.ReleaseRemainingNights, input.ReleaseDate,
+            PropertyAvailability.BusinessDate(reference));
+
+    internal static DateOnly? EffectiveReleaseDate(DateOnly checkIn, DateOnly checkOut, bool releaseRemainingNights,
+        DateOnly? releaseDate, DateOnly today)
     {
-        if (!input.ReleaseRemainingNights) return null;
-        var today = PropertyAvailability.BusinessDate(reference);
-        var release = input.ReleaseDate ?? (today > row.CheckInDate ? today : row.CheckInDate);
-        if (release < row.CheckInDate) release = row.CheckInDate;
-        return release < row.CheckOutDate ? release : null;
+        if (!releaseRemainingNights) return null;
+        var release = releaseDate ?? (today > checkIn ? today : checkIn);
+        if (release < checkIn) release = checkIn;
+        return release < checkOut ? release : null;
     }
 
-    private static string[] NormalizeWarnings(IReadOnlyList<string>? warnings)
+    internal static string[] NormalizeWarnings(IReadOnlyList<string>? warnings)
         => (warnings ?? []).Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim())
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 

@@ -30,6 +30,7 @@ public sealed class FinancialEvidence(ReservationRepository repository, Authenti
             throw new SecurityRequestException(409, "Payment evidence is already attached.", "financial_evidence_already_attached");
 
         var file = await evidence.StageFinancialAsync(upload, token);
+        var commitStarted = false;
         try
         {
             await using var transaction = await Database.Database.BeginTransactionAsync(token);
@@ -44,11 +45,13 @@ public sealed class FinancialEvidence(ReservationRepository repository, Authenti
             payment.EvidenceFileId = file.Id;
             audit.Record("payment_evidence_attached", "Reservation", reservation.Id, newValues: AttachmentAudit(payment.Id));
             await Database.SaveChangesAsync(token);
+            commitStarted = true;
             await transaction.CommitAsync(token);
         }
         catch
         {
-            await evidence.DeleteAsync(file);
+            if (!commitStarted)
+                await evidence.DeleteAsync(file);
             throw;
         }
         return PortfolioMapper.File(file.Id, file, null, evidence.CanRead(file));
@@ -70,6 +73,7 @@ public sealed class FinancialEvidence(ReservationRepository repository, Authenti
             throw new SecurityRequestException(409, "Refund evidence is already attached.", "financial_evidence_already_attached");
 
         var file = await evidence.StageFinancialAsync(upload, token);
+        var commitStarted = false;
         try
         {
             await using var transaction = await Database.Database.BeginTransactionAsync(token);
@@ -84,11 +88,13 @@ public sealed class FinancialEvidence(ReservationRepository repository, Authenti
             refund.EvidenceFileId = file.Id;
             audit.Record("refund_evidence_attached", "Reservation", reservation.Id, newValues: AttachmentAudit(refund.Id));
             await Database.SaveChangesAsync(token);
+            commitStarted = true;
             await transaction.CommitAsync(token);
         }
         catch
         {
-            await evidence.DeleteAsync(file);
+            if (!commitStarted)
+                await evidence.DeleteAsync(file);
             throw;
         }
         return PortfolioMapper.File(file.Id, file, null, evidence.CanRead(file));
@@ -112,6 +118,7 @@ public sealed class FinancialEvidence(ReservationRepository repository, Authenti
         var propertyId = reservation.PropertyId;
         await locks.LockResourceAsync("property:" + propertyId, token);
         await locks.LockFinancialAsync(reservation.Id, token);
+        await FinancialMutationGuard.EnsureClearAsync(Database, reservation.Id, token);
         await Database.Entry(reservation).ReloadAsync(token);
         if (Database.Entry(reservation).State == EntityState.Detached) throw ReservationMissing();
         if (reservation.PropertyId != propertyId) throw AvailabilityTransactions.Stale();

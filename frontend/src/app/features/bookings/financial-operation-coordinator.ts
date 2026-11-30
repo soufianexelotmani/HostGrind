@@ -1,8 +1,24 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { AuthService } from '../../core/auth/auth.service';
 
+/** Backend durable financial operation kinds (public string contract). */
 export type FinancialOperationKind = 'payment' | 'correction' | 'reversal' | 'cancellation' | 'refund';
-export type FinancialOperationState = 'submitting' | 'success' | 'rejected' | 'ambiguous' | 'reconciling';
+
+/** Durable backend operation states retained from authoritative server responses. */
+export type FinancialOperationDurableState =
+  | 'Prepared' | 'Succeeded' | 'DefinitivelyRejected' | 'AbandonedBeforeExecution';
+
+/** Local coordination states. They are never persisted and are never exposed as backend states. */
+export type FinancialOperationLocalState = 'idle' | 'submitting' | 'ambiguous' | 'reconciling';
+
+/** Typed durable outcome references returned by the authoritative status. */
+export interface FinancialOperationResultRef {
+  paymentId?: string | null;
+  refundId?: string | null;
+  cancellationId?: string | null;
+  originalPaymentId?: string | null;
+  replacementPaymentId?: string | null;
+}
 
 export interface FinancialOperationRecord<T = unknown> {
   readonly scope: string;
@@ -11,19 +27,23 @@ export interface FinancialOperationRecord<T = unknown> {
   readonly kind: FinancialOperationKind;
   readonly key: string | null;
   readonly request: T;
-  readonly state: FinancialOperationState;
+  readonly durableState: FinancialOperationDurableState | null;
+  readonly state: FinancialOperationLocalState;
   readonly errorCode: string | null;
+  readonly resultCode: string | null;
+  readonly result: FinancialOperationResultRef | null;
   readonly replay: boolean;
   readonly updatedAt: number;
 }
 
-/** Endpoints whose accepted replay contract permits retrying the exact original request. */
+/** Endpoint kinds whose accepted replay contract permits retrying the exact original request. */
 const SAFE_REPLAY: readonly FinancialOperationKind[] = ['payment', 'refund', 'cancellation'];
 
 /**
- * In-memory registry for financial writes whose outcome is not yet definitive.
- * It is intentionally process-scoped: a full browser reload cannot be reconciled
- * from the accepted API and must be reported as a limitation.
+ * In-memory coordination registry for financial operations. Durable backend states are adopted
+ * from authoritative status responses; local states track submission, uncertainty and recovery.
+ * The registry is intentionally process-scoped: a full browser reload reconciles through discovery
+ * and never through persisted browser state.
  */
 @Injectable({ providedIn: 'root' })
 export class FinancialOperationCoordinator {
@@ -42,19 +62,26 @@ export class FinancialOperationCoordinator {
   }
 
   get<T = unknown>(organization: string, reservation: string, kind: FinancialOperationKind): FinancialOperationRecord<T> | null {
-    return (this.records.get(this.scope(organization, reservation, kind)) as FinancialOperationRecord<T> | undefined) ?? null;
+    const record = this.records.get(this.scope(organization, reservation, kind));
+    return (record as FinancialOperationRecord<T> | undefined) ?? null;
   }
 
   isUnresolved(organization: string, reservation: string, kind: FinancialOperationKind): boolean {
-    const state = this.get(organization, reservation, kind)?.state;
-    return state === 'submitting' || state === 'ambiguous' || state === 'reconciling';
+    const record = this.get(organization, reservation, kind);
+    if (!record) return false;
+    if (record.state !== 'idle' && (record.state === 'submitting' || record.state === 'ambiguous' || record.state === 'reconciling')) {
+      return true;
+    }
+    // An adopted Prepared operation is unresolved until it reaches a terminal durable state.
+    return record.durableState === 'Prepared';
   }
 
   begin<T>(organization: string, reservation: string, kind: FinancialOperationKind, key: string | null,
     request: T, replay = false): void {
     this.put(this.scope(organization, reservation, kind), {
       scope: this.scope(organization, reservation, kind), organization, reservation, kind, key,
-      request, state: 'submitting', errorCode: null, replay, updatedAt: Date.now(),
+      request, durableState: 'Prepared', state: 'submitting', errorCode: null, resultCode: null, result: null,
+      replay, updatedAt: Date.now(),
     });
   }
 
@@ -70,19 +97,46 @@ export class FinancialOperationCoordinator {
     this.clear(organization, reservation, kind);
   }
 
+  reconciling(organization: string, reservation: string, kind: FinancialOperationKind): void {
+    this.update(this.scope(organization, reservation, kind), record => ({ ...record, state: 'reconciling' }));
+  }
+
+  /**
+   * Adopts an authoritative durable status response into the coordination registry. Terminal
+   * adopted states stay queryable; only local coordination may clear them optimistically.
+   */
+  adopt(organization: string, reservation: string, kind: FinancialOperationKind, status: {
+    state: FinancialOperationDurableState; resultCode?: string | null; result?: FinancialOperationResultRef | null;
+  }): void {
+    const scope = this.scope(organization, reservation, kind);
+    const existing = this.records.get(scope);
+    const resultRef: FinancialOperationResultRef | null = status.result ?? null;
+    const record: FinancialOperationRecord<unknown> = {
+      scope, organization, reservation, kind,
+      key: existing?.key ?? resultRef?.paymentId ?? resultRef?.refundId ?? resultRef?.cancellationId
+        ?? resultRef?.originalPaymentId ?? resultRef?.replacementPaymentId ?? null,
+      request: existing?.request ?? {},
+      durableState: status.state, state: 'idle', errorCode: null,
+      resultCode: status.resultCode ?? null, result: resultRef, replay: false, updatedAt: Date.now(),
+    };
+    this.records.set(scope, record);
+    this.version.update(value => value + 1);
+  }
+
   unresolvedFor(organization: string, reservation: string): FinancialOperationRecord<unknown>[] {
     this.version();
     const prefix = this.scope(organization, reservation, 'payment').split('|payment')[0] + '|';
     return Array.from(this.records.values()).filter(record => record.scope.startsWith(prefix) &&
-      (record.state === 'submitting' || record.state === 'ambiguous' || record.state === 'reconciling'));
+      this.isRecordUnresolved(record));
   }
 
   /** Blocks incompatible mutations for one reservation while any outcome is unresolved. */
   canMutate(organization: string, reservation: string, kind: FinancialOperationKind): boolean {
     const unresolved = this.unresolvedFor(organization, reservation);
     if (!unresolved.length) return true;
-    if (unresolved.length === 1 && unresolved[0].kind === kind && SAFE_REPLAY.includes(kind)) return true;
-    return false;
+    const sameKind = unresolved.filter(record => record.kind === kind);
+    if (sameKind.length !== 1) return false;
+    return SAFE_REPLAY.includes(kind);
   }
 
   /**
@@ -102,10 +156,6 @@ export class FinancialOperationCoordinator {
     this.clear(organization, reservation, kind);
   }
 
-  reconciling(organization: string, reservation: string, kind: FinancialOperationKind): void {
-    this.update(this.scope(organization, reservation, kind), record => ({ ...record, state: 'reconciling' }));
-  }
-
   clear(organization: string, reservation: string, kind: FinancialOperationKind): void {
     this.records.delete(this.scope(organization, reservation, kind));
     this.version.update(value => value + 1);
@@ -115,6 +165,13 @@ export class FinancialOperationCoordinator {
     const prefix = this.scope(organization, reservation, 'payment').split('|payment')[0] + '|';
     for (const key of Array.from(this.records.keys())) if (key.startsWith(prefix)) this.records.delete(key);
     this.version.update(value => value + 1);
+  }
+
+  private isRecordUnresolved(record: FinancialOperationRecord<unknown>): boolean {
+    if (record.state !== 'idle' && (record.state === 'submitting' || record.state === 'ambiguous' || record.state === 'reconciling')) {
+      return true;
+    }
+    return record.durableState === 'Prepared';
   }
 
   private put(scope: string, record: FinancialOperationRecord<unknown>): void {

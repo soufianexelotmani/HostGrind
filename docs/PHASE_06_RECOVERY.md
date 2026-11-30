@@ -282,3 +282,53 @@ Targeted financial suite **83/83**, including 14 new safety tests. Complete Angu
 ### Final safety closure · 2026-11-30
 
 Removed acknowledgement-based clearing, added replay-only success semantics, cross-operation blocking, replay error classification and user/session isolation. Fixed dynamic localization of PaymentSummary and PaymentHistory and added midpoint rounding evidence. Final targeted financial suite **97/97** and complete Angular suite **132/132** across 14 files; production build **430.25 kB initial / 115.04 kB transfer**. Existing Edge regression rerun **13/13**. Full browser reload remains a limitation requiring approval for any durable registry or status endpoint. See [Angular financial acceptance](PHASE_06_5_6_ANGULAR_FINANCIAL_ACCEPTANCE.md#final-safety-closure--2026-11-30).
+
+## Checkpoint 6.5.6-R.0 · 2026-11-30
+
+The project owner approved Option B and authorized the audit and design only. A lost response followed by full browser reload can still leave a Manager without the original key or body. The initial checkout was clean at `1d97e86d0df05c21d341dd4ed7747f96d02cacfc` on `main`, with the 127-file delta now committed above the expected earlier HEAD. Source inspection found 13 migrations. Resume by reviewing the approved scope and design decisions with the project owner before R.1. Keep 6.5.7 blocked until R.6 acceptance. [Audit](PHASE_06_5_6_R_TECHNICAL_AUDIT.md) · [Design](PHASE_06_5_6_R_DURABLE_RECONCILIATION_DESIGN.md) · [Acceptance plan](PHASE_06_5_6_R_ACCEPTANCE_PLAN.md)
+
+## Checkpoint 6.5.6-R.1 · 2026-11-30
+
+D01–D06 were approved. The registry entity, codec, EF configuration, migration `20261130133547_DurableFinancialOperationRegistry` and SQL/codec tests are in the worktree. Review native verification evidence and resume with the targeted then unfiltered xUnit suites on a host where the runner and generated test assembly are permitted by Windows Application Control. Both runs must use disposable catalogs. Keep R.2 on hold until verification and explicit owner authorization. The browser reload limitation remains open. [R.1 persistence and verification](PHASE_06_5_6_R1_DURABLE_REGISTRY_PERSISTENCE.md)
+
+The recovery attempt reproduced HRESULT `0x800711C7` and correlated it with Code Integrity events 3077/3033. The targeted test ran for 11.88 s at the command level and discovered zero cases. No approved alternate host was available. Use an approved Windows development environment with disposable SQL Server catalogs to run the targeted and then full suites. [Acceptance recovery](PHASE_06_5_6_R1_DURABLE_REGISTRY_PERSISTENCE.md#acceptance-recovery--2026-11-30)
+
+
+The owner subsequently reported running the suites on an approved host. The test output and build provenance were absent from the handoff. Preserve the native SQL checks and the Windows incident record. Resume with the two test reports and the exact R.1 worktree used for the build. [Final evidence review](PHASE_06_5_6_R1_DURABLE_REGISTRY_PERSISTENCE.md#final-acceptance-evidence-review--2026-11-30)
+
+
+## Checkpoint 6.5.6-R.2 · 2026-11-30
+
+The owner accepted R.1 by explicit exception. Native SQL Server verification passed and the Windows Code Integrity incident remains recorded. The historical 171 passes are historical. R.2 added internal durable preparation, five atomic mutation paths, reservation guards, safe abandonment and conservative evidence cleanup. No automated suite ran under the R.2 waiver. Resume with approval for R.3. Browser recovery remains open. [R.2 integration and residual risks](PHASE_06_5_6_R2_ATOMIC_FINANCIAL_INTEGRATION.md)
+
+## Checkpoint 6.5.6-R.3 · 2026-11-30
+
+The owner approved the Recovery & Reconciliation API after the R.2 internal integration. R.3 implemented the approved public contract (`POST` base prepare, `POST /{operationId}/execute`, `GET /{operationId}`, `GET` base discovery, `POST /{operationId}/abandon`) over the existing internal durable operations protocol; controllers translate typed requests only and no financial execution logic was duplicated. Build and static verification passed; no migration, schema or financial rule change resulted. Automated runtime verification remains outstanding and R.4 Angular recovery remains pending explicit owner approval. Browser recovery is now API-implemented but not yet browser-accepted; the full browser reload limitation requires the later durable client work. See [R.3 recovery API](PHASE_06_5_6_R3_RECOVERY_API.md).
+
+## Checkpoint 6.5.6-R.4 · 2026-11-30
+
+The owner authorized the Angular durable recovery client after accepting R.3. All five production financial mutations now use prepare/execute through the exact R.3 API; discovery gates writes and fails closed, the coordinator separates durable and local states, and contextual Prepared/Succeeded/Rejected/Abandoned/blocker/unavailable recovery actions were added with FR/EN/AR copy. Build and static verification passed under Node 24.15.0; no backend or migration change was made. Runtime end-to-end recovery remains unverified, the financial spec fixtures still assert legacy routes, and the mandatory preparation cutover was not activated at R.4. Resume only with explicit owner approval for cutover or R.5. See [R.4 durable recovery](PHASE_06_5_6_R4_ANGULAR_DURABLE_RECOVERY.md).
+
+## Checkpoint 6.5.6-R.4.1 · 2026-11-30
+
+The owner explicitly approved the mandatory preparation cutover. Fresh payment, refund, cancellation, correction and reversal requests are rejected server-side with 409 `financial_preparation_required`; authorized historical replays and internal durable execution are preserved. Builds and static reviews passed; no migration or database change was made. End-to-end behavior remains unverified, and the 42 intermediate frontend failures stay open. R.5 is the next gate. See [R.4.1 cutover](PHASE_06_5_6_R4_1_MANDATORY_PREPARATION_CUTOVER.md).
+
+## Checkpoint 6.5.6-R.5 · 2026-11-30
+
+R.5 reviewed durable execution, abandonment, state transitions, lock ordering, uncertain outcomes, Angular reload/session recovery, the mandatory cutover, security and evidence statically. Two confirmed defects were corrected: discovery pagination cursor reuse and stale recovery responses after scope change. Backend and Angular builds passed with no migration or database change. No runtime evidence or test-fixture repair was produced; R.6 must supply it. See [R.5 hardening](PHASE_06_5_6_R5_CONCURRENCY_FAILURE_HARDENING.md).
+
+## Checkpoint 6.5.6-R.6 · 2026-11-30
+
+R.6 consolidated final acceptance: D01–D06, five operation kinds, four durable states, recovery mechanisms, mandatory preparation and the two R.5 corrections were confirmed statically; backend and Angular builds passed with no new migration or code change. Implementation is accepted under the lightweight policy; runtime verification and production readiness remain outstanding, and the 42 intermediate frontend failures remain open. See [R.6 final acceptance](PHASE_06_5_6_R6_FINAL_ACCEPTANCE.md).
+
+## Checkpoint 6.5.7 · 2026-11-30
+
+Focused runtime acceptance executed against a disposable LocalDB catalog and the actual API with synthetic data: all five durable mutations, mandatory preparation rejections, the 5,000/3,000/20%/25% reference journey with refunds A/B, API-level lost prepare/execute recovery, historical cancellation replay, second-Manager redaction/abandonment, Owner read-only access and private evidence upload/download. Browser-level reload, multi-tab, session and visual checks remain unverified. See [6.5.7 functional acceptance](PHASE_06_5_7_FINANCIAL_FUNCTIONAL_ACCEPTANCE.md).
+
+## Checkpoint 6.5.8 · 2026-11-30
+
+Actual browser acceptance captured 14 screenshots across desktop/tablet/mobile, light/dark and Arabic RTL, plus discovery-failure and recovery panels. Practical LocalDB endpoint timings and bundle verification were recorded. No application source changed; no migration or database command was issued. Browser-level lost-response, multi-tab and session checks remain unverified. See [6.5.8 UI/performance](PHASE_06_5_8_FINANCIAL_UI_PERFORMANCE.md).
+
+## Checkpoint 6.5.9 · 2026-11-30
+
+Financial module development closure: consolidated acceptance matrix, actual API/visual/performance evidence, verified reference journey, final locked backend restore/build, Angular production build, migration inventory, security/dependency review, centralized technical debt, Phase 7 deferrals and 6.6 handoff. Full regression, browser-level recovery, production readiness and deployment remain unverified. See [6.5.9 final acceptance](PHASE_06_5_9_FINAL_FINANCIAL_ACCEPTANCE.md) and [technical debt](TECHNICAL_DEBT.md).

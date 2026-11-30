@@ -29,6 +29,11 @@ import { RefundHistory } from './refund-history';
 import { RefundSummary } from './refund-summary';
 import { RefundView } from './refund-models';
 import { RefundWorkflow } from './refund-workflow';
+import { DurableFinancialFlow, localKind } from './durable-financial-flow';
+import {
+  FinancialOperationContext, FinancialOperationDiscoveryResponse, FinancialOperationStatusResponse,
+  CorrectionOperationIntent, PaymentOperationIntent, ReversalOperationIntent,
+} from './financial-operations-api';
 
 @Component({
   selector: 'hg-financial-panel',
@@ -46,12 +51,17 @@ export class FinancialPanel {
   private readonly refundsApi = inject(RefundApi);
   private readonly cancellationsApi = inject(CancellationApi);
   private readonly operations = inject(FinancialOperationCoordinator);
+  private readonly flow = inject(DurableFinancialFlow);
   private readonly portfolioApi = inject(PortfolioApi);
   private readonly context = inject(PortfolioContext);
   private readonly translator = inject(TranslocoService);
   private readonly prefs = inject(Preferences);
 
   protected readonly canManage = computed(() => this.context.manage === true);
+  protected readonly discoveryBlocked = computed(() => {
+    this.operations.snapshot();
+    return this.discoveryError() || this.operations.unresolvedFor(this.organization(), this.reservationId()).length > 0;
+  });
   protected readonly paymentUnresolved = computed(() => {
     this.operations.snapshot();
     return this.operations.isUnresolved(this.organization(), this.reservationId(), 'payment');
@@ -87,9 +97,18 @@ export class FinancialPanel {
   protected readonly page = signal(1);
   protected readonly hasMore = signal(false);
   protected readonly cancelEligible = signal(false);
+  protected readonly recovery = signal<FinancialOperationStatusResponse | null>(null);
+  protected readonly recentOperations = signal<FinancialOperationStatusResponse[]>([]);
+  protected readonly observedContext = signal<FinancialOperationContext | null>(null);
+  protected readonly discoveryError = signal(false);
+  protected readonly recoveryBusy = signal(false);
+  protected readonly recoveryVerified = signal(false);
+  protected readonly recoveryOwned = signal(false);
 
   private summaryGeneration = 0;
   private paymentsGeneration = 0;
+  private discoveryGeneration = 0;
+  private recoveryGeneration = 0;
   private readonly pageSize = 20;
 
   constructor() {
@@ -130,6 +149,97 @@ export class FinancialPanel {
       this.loadCancellationEligibility(organization, reservation),
       this.loadCancellationDetails(organization, reservation),
     ]);
+    await this.loadDiscovery(organization, reservation);
+  }
+
+  /** Authoritative durable discovery for the current reservation scope. */
+  private async loadDiscovery(organization: string, reservation: string): Promise<void> {
+    const generation = ++this.discoveryGeneration;
+    ++this.recoveryGeneration;
+    this.discoveryError.set(false);
+    try {
+      const found: FinancialOperationDiscoveryResponse = await this.flow.discover(organization, reservation);
+      if (generation !== this.discoveryGeneration || this.organization() !== organization || this.reservationId() !== reservation) return;
+      this.observedContext.set(found.observedContext ?? null);
+      this.recentOperations.set(found.recent ?? []);
+      const active = found.active?.[0] ?? null;
+      this.recovery.set(active);
+      this.recoveryVerified.set(false);
+      this.recoveryOwned.set(false);
+      if (active) this.operations.adopt(organization, reservation, localKind(active.kind), active);
+    } catch {
+      if (generation !== this.discoveryGeneration || this.organization() !== organization || this.reservationId() !== reservation) return;
+      this.discoveryError.set(true);
+      this.recovery.set(null);
+    }
+  }
+
+  protected retryDiscovery(): void { void this.loadDiscovery(this.organization(), this.reservationId()); }
+
+  private currentScope(organization: string, reservation: string, generation: number): boolean {
+    return generation === this.recoveryGeneration && this.organization() === organization && this.reservationId() === reservation;
+  }
+
+  protected async verifyRecovery(): Promise<void> {
+    const active = this.recovery();
+    const organization = this.organization();
+    const reservation = this.reservationId();
+    if (!active || this.recoveryBusy()) return;
+    const generation = ++this.recoveryGeneration;
+    this.recoveryBusy.set(true);
+    try {
+      const status = await this.flow.verify(organization, reservation, active.operationId,
+        active.kind, active.state === 'Prepared');
+      if (!this.currentScope(organization, reservation, generation)) return;
+      this.recoveryVerified.set(true);
+      // The server exposes the prepared intent only to the initiating authorized Manager.
+      this.recoveryOwned.set(status.intent != null);
+      this.recovery.set(status.state === 'Prepared' ? status : null);
+      if (status.state !== 'Prepared') void this.reload();
+    } finally {
+      this.recoveryBusy.set(false);
+    }
+  }
+
+  /** Explicit resume of the exact prepared identity. No automatic execution on reload or acknowledgement. */
+  protected async resumeRecovery(): Promise<void> {
+    const active = this.recovery();
+    const organization = this.organization();
+    const reservation = this.reservationId();
+    if (!active || active.state !== 'Prepared' || !this.recoveryOwned() || this.recoveryBusy()) return;
+    const generation = ++this.recoveryGeneration;
+    this.recoveryBusy.set(true);
+    try {
+      const status = await this.flow.execute(organization, reservation, active);
+      if (!this.currentScope(organization, reservation, generation)) return;
+      this.recovery.set(null);
+      this.result.set('saved');
+      this.changed.emit();
+      void this.reload();
+    } catch (error) {
+      if (this.currentScope(organization, reservation, generation)) this.setError(error);
+    } finally {
+      this.recoveryBusy.set(false);
+    }
+  }
+
+  protected async abandonRecovery(): Promise<void> {
+    const active = this.recovery();
+    const organization = this.organization();
+    const reservation = this.reservationId();
+    if (!active || active.state !== 'Prepared' || this.recoveryBusy()) return;
+    const generation = ++this.recoveryGeneration;
+    this.recoveryBusy.set(true);
+    try {
+      await this.flow.abandon(organization, reservation, active.operationId, active.kind);
+      if (!this.currentScope(organization, reservation, generation)) return;
+      this.recovery.set(null);
+      void this.reload();
+    } catch (error) {
+      if (this.currentScope(organization, reservation, generation)) this.setError(error);
+    } finally {
+      this.recoveryBusy.set(false);
+    }
   }
 
   private async loadCancellationEligibility(organization: string, reservation: string): Promise<void> {
@@ -204,8 +314,8 @@ export class FinancialPanel {
   }
 
   protected startPayment(): void {
-    if (!this.operations.canMutate(this.organization(), this.reservationId(), 'payment')) {
-      this.error.set('unresolved');
+    if (this.discoveryBlocked() || !this.operations.canMutate(this.organization(), this.reservationId(), 'payment')) {
+      this.error.set(this.discoveryError() ? 'discovery_unavailable' : 'unresolved');
       return;
     }
     this.selected.set(null);
@@ -249,17 +359,26 @@ export class FinancialPanel {
 
   private async performPayment(write: PaymentWrite, file: File | null, replay = false): Promise<void> {
     if (this.busy()) return;
+    if (this.discoveryBlocked()) { this.error.set('discovery_unavailable'); return; }
     this.busy.set(true);
     this.error.set('');
     this.result.set('');
     const organization = this.organization();
     const reservation = this.reservationId();
-    this.operations.begin(organization, reservation, 'payment', write.idempotencyKey, write, replay);
+    const clientRequestId = replay ? this.operations.get<PaymentWrite>(organization, reservation, 'payment')?.key ?? this.newKey() : this.newKey();
+    const intent: PaymentOperationIntent = {
+      kind: 'RecordPayment', amount: write.amount, currency: 'MAD', paidOn: write.paidOn,
+      method: write.method, receiver: write.receiver, reference: write.reference, notes: write.notes,
+      evidenceFileId: write.evidenceFileId, intent: write.intent,
+    };
     try {
-      const created = await firstValueFrom(this.paymentsApi.create(organization, reservation, write));
-      if (file) {
+      const executed = await this.flow.run(organization, reservation,
+        { clientRequestId, observedContext: this.observedContext() ?? { reservationVersion: '' }, kind: 'RecordPayment', intent },
+        this.observedContext());
+      const paymentId = executed.status.result?.paymentId ?? executed.status.result?.replacementPaymentId ?? null;
+      if (file && paymentId) {
         try {
-          await this.upload(organization, reservation, created.id, file);
+          await this.upload(organization, reservation, paymentId, file);
           this.result.set('evidenceAttached');
         } catch {
           this.result.set('partialSuccess');
@@ -267,14 +386,11 @@ export class FinancialPanel {
       } else {
         this.result.set('paymentRecorded');
       }
-      this.operations.succeeded(organization, reservation, 'payment');
       this.idempotencyKey.set(null);
       this.cancelDialog();
       this.changed.emit();
-      this.reload();
+      void this.reload();
     } catch (error) {
-      this.operations.classifyFailure(organization, reservation, 'payment', this.errorCode(error),
-        this.statusOf(error), this.isAmbiguous(error));
       this.setError(error);
     } finally {
       this.busy.set(false);
@@ -305,23 +421,31 @@ export class FinancialPanel {
   protected async submitCorrection(write: PaymentCorrectionWrite): Promise<void> {
     const organization = this.organization();
     const reservation = this.reservationId();
-    if (this.busy() || !this.operations.canMutate(organization, reservation, 'correction')) {
-      this.error.set('unresolved');
+    if (this.busy() || this.discoveryBlocked() || !this.operations.canMutate(organization, reservation, 'correction')) {
+      this.error.set(this.discoveryError() ? 'discovery_unavailable' : 'unresolved');
       return;
     }
     this.busy.set(true);
     this.error.set('');
-    this.operations.begin(organization, reservation, 'correction', null, write);
+    const intent: CorrectionOperationIntent = {
+      kind: 'CorrectPayment', paymentId: write.paymentId,
+      replacement: {
+        amount: write.replacement.amount, currency: 'MAD', paidOn: write.replacement.paidOn,
+        method: write.replacement.method, receiver: write.replacement.receiver,
+        reference: write.replacement.reference, evidenceFileId: write.replacement.evidenceFileId,
+        intent: write.replacement.intent,
+      },
+      reason: write.reason,
+    };
     try {
-      await firstValueFrom(this.paymentsApi.correct(organization, reservation, write));
-      this.operations.succeeded(organization, reservation, 'correction');
+      await this.flow.run(organization, reservation,
+        { clientRequestId: this.newKey(), observedContext: this.observedContext() ?? { reservationVersion: '' }, kind: 'CorrectPayment', intent },
+        this.observedContext());
       this.cancelDialog();
       this.result.set('paymentCorrected');
       this.changed.emit();
-      this.reload();
+      void this.reload();
     } catch (error) {
-      this.operations.classifyFailure(organization, reservation, 'correction', this.errorCode(error),
-        this.statusOf(error), this.isAmbiguous(error));
       this.setError(error);
     } finally {
       this.busy.set(false);
@@ -332,24 +456,22 @@ export class FinancialPanel {
     const payment = this.selected();
     const organization = this.organization();
     const reservation = this.reservationId();
-    const request = payment ? { paymentId: payment.id, reason } : null;
-    if (!request || this.busy() || !this.operations.canMutate(organization, reservation, 'reversal')) {
-      this.error.set('unresolved');
+    if (!payment || this.busy() || this.discoveryBlocked() || !this.operations.canMutate(organization, reservation, 'reversal')) {
+      this.error.set(this.discoveryError() ? 'discovery_unavailable' : 'unresolved');
       return;
     }
     this.busy.set(true);
     this.error.set('');
-    this.operations.begin(organization, reservation, 'reversal', null, request);
+    const intent: ReversalOperationIntent = { kind: 'ReversePayment', paymentId: payment.id, reason };
     try {
-      await firstValueFrom(this.paymentsApi.reverse(organization, reservation, request.paymentId, request.reason));
-      this.operations.succeeded(organization, reservation, 'reversal');
+      await this.flow.run(organization, reservation,
+        { clientRequestId: this.newKey(), observedContext: this.observedContext() ?? { reservationVersion: '' }, kind: 'ReversePayment', intent },
+        this.observedContext());
       this.cancelDialog();
       this.result.set('paymentReversed');
       this.changed.emit();
-      this.reload();
+      void this.reload();
     } catch (error) {
-      this.operations.classifyFailure(organization, reservation, 'reversal', this.errorCode(error),
-        this.statusOf(error), this.isAmbiguous(error));
       this.setError(error);
     } finally {
       this.busy.set(false);

@@ -12,11 +12,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HostGrid.Persistence.Tests;
 
-public sealed class MigrationReplayTests
+public sealed partial class MigrationReplayTests
 {
     private const string BaselineMigrationId = "20261127175516_ReservationLifecycleHistory";
-    private const string LatestMigrationId = "20261128131537_FinancialIdempotencyIndex";
-    private const int ExpectedAppliedMigrationCount = 13;
+    private const string PreviousMigrationId = "20261128131537_FinancialIdempotencyIndex";
+    private const string LatestMigrationId = "20261130133547_DurableFinancialOperationRegistry";
+    private const int ExpectedAppliedMigrationCount = 14;
 
     private static readonly string[] AppliedMigrations =
     [
@@ -32,7 +33,8 @@ public sealed class MigrationReplayTests
         "20261127225126_ReservationFinancialManagement",
         "20261128023816_ReservationCancellationReleaseConstraint",
         "20261128122046_FinancialIdempotencyKey",
-        "20261128131537_FinancialIdempotencyIndex"
+        PreviousMigrationId,
+        LatestMigrationId
     ];
 
     private static readonly Guid LegacyOrganizationId = Guid.Parse("a0000000-0000-0000-0000-000000000001");
@@ -73,6 +75,7 @@ public sealed class MigrationReplayTests
         {
             await fresh.InitializeAsync();
             await using var context = fresh.CreateContext(Guid.NewGuid());
+            await AssertRegistrySchemaAsync(context);
 
             var applied = (await context.Database.GetAppliedMigrationsAsync(Token)).ToArray();
             Assert.Equal(ExpectedAppliedMigrationCount, applied.Length);
@@ -432,7 +435,7 @@ public sealed class MigrationReplayTests
                 .Select(row => row.RetainedFee)
                 .SingleAsync(Token);
 
-            await context.Database.MigrateAsync();
+            await context.Database.MigrateAsync(Token);
 
             var applied = (await context.Database.GetAppliedMigrationsAsync(Token)).ToArray();
             Assert.Equal(ExpectedAppliedMigrationCount, applied.Length);

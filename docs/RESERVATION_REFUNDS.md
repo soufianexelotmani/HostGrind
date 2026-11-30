@@ -69,3 +69,7 @@ Manual verification used a disposable LocalDB catalog, Mailpit and fictitious ac
 ## Limitations
 
 No refund preview endpoint exists. Revenue-affecting refunds, reversal, correction, reassignment, transfer ledger, external reconciliation, closure generation, owner payouts, expenses and adjustment engine are approved Phase 7 deferrals. Checkpoint 6.5.6 completed comprehensive cross-feature Angular acceptance and replaced unsafe refund discard with scoped reconciliation. Final closure ensured acknowledgement does not clear unresolved state, replay-only clearing, cross-operation blocking and user/session isolation; see [Angular financial acceptance](PHASE_06_5_6_ANGULAR_FINANCIAL_ACCEPTANCE.md). Financial Playwright acceptance is 6.5.7.
+
+Checkpoint 6.5.6-R.4 migrated fresh refund recording to durable prepare/execute; the original refund identity and evidence separation are preserved, and authoritative discovery blocks affected writes on failure. Mandatory preparation cutover was not activated. See [R.4 durable recovery](PHASE_06_5_6_R4_ANGULAR_DURABLE_RECOVERY.md).
+
+R.4.1 subsequently activated mandatory preparation; R.6 records final implementation acceptance and the outstanding runtime verification. See [R.6 final acceptance](PHASE_06_5_6_R6_FINAL_ACCEPTANCE.md).

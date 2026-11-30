@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 
 namespace HostGrid.Api.Services;
 
-internal sealed class AvailabilityTransactions(AvailabilityRepository repository, PortfolioAccess access,
+public sealed class AvailabilityTransactions(AvailabilityRepository repository, PortfolioAccess access,
     IOptions<AvailabilityOptions> options, ILogger<AvailabilityTransactions> logger)
 {
     private HostGrid.Api.Data.HostGridDbContext Db => repository.Database;

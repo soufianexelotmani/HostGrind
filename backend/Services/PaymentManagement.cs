@@ -61,8 +61,8 @@ public sealed class PaymentManagement
                     throw FinancialIdempotency.Conflict();
                 if (existing.Amount != input.Amount || existing.Currency != input.Currency ||
                     existing.PaidOn != input.PaidOn || existing.Method != input.Method ||
-                    existing.Receiver != input.Receiver || existing.Reference != input.Reference?.Trim() ||
-                    existing.Notes != input.Notes?.Trim() ||
+                    existing.Receiver != input.Receiver || existing.Reference != FinancialIdempotency.NormalizeText(input.Reference) ||
+                    existing.Notes != FinancialIdempotency.NormalizeText(input.Notes) ||
                     await evidence.OriginalReferenceAsync(reservation.Id, existing.Id, existing.EvidenceFileId, "payment_evidence_attached", token) != input.EvidenceFileId)
                     throw new SecurityRequestException(409, "Idempotency key reused with different content.", "idempotency_conflict");
                 await transaction.CommitAsync(token);
@@ -70,6 +70,13 @@ public sealed class PaymentManagement
             }
         }
 
+        await FinancialMutationGuard.EnsureClearAsync(repository.Database, reservation.Id, token);
+        throw FinancialMutationGuard.PreparationRequired();
+    }
+
+    internal async Task<PaymentView> CreateLockedAsync(Reservation reservation, PaymentWrite input,
+        string? key, CancellationToken token)
+    {
         if (input.Amount <= 0) throw new SecurityRequestException(400, "Payment amount must be positive.", "payment_amount_invalid");
         if (input.Currency != "MAD") throw new SecurityRequestException(400, "Unsupported currency.", "payment_currency_invalid");
         if (!Enum.IsDefined(input.Method)) throw new SecurityRequestException(400, "Unsupported payment method.", "payment_method_invalid");
@@ -99,8 +106,8 @@ public sealed class PaymentManagement
             RecordedBy = access.Actor,
             Receiver = input.Receiver,
             Method = input.Method,
-            Reference = input.Reference?.Trim(),
-            Notes = input.Notes?.Trim(),
+            Reference = FinancialIdempotency.NormalizeText(input.Reference),
+            Notes = FinancialIdempotency.NormalizeText(input.Notes),
             EvidenceFileId = input.EvidenceFileId,
             IdempotencyKey = key,
         };
@@ -109,7 +116,6 @@ public sealed class PaymentManagement
         await RecomputePaymentStatusAsync(reservation, token);
         audit.Record("payment_recorded", "Reservation", reservation.Id);
         await repository.Database.SaveChangesAsync(token);
-        await transaction.CommitAsync(token);
         return ToView(payment);
     }
 
@@ -125,7 +131,14 @@ public sealed class PaymentManagement
         if (repository.Database.Entry(reservation).State == EntityState.Detached) throw Missing();
         await access.PropertyAsync(reservation.PropertyId, true, token, tracking: false);
 
-        var original = await repository.Database.Set<ReservationPayment>().SingleOrDefaultAsync(p => p.Id == paymentId && p.ReservationId == reservationId, token)
+        await FinancialMutationGuard.EnsureClearAsync(repository.Database, reservation.Id, token);
+        throw FinancialMutationGuard.PreparationRequired();
+    }
+
+    internal async Task<PaymentView> CorrectLockedAsync(Reservation reservation, Guid paymentId, PaymentWrite replacement,
+        string reason, CancellationToken token)
+    {
+        var original = await repository.Database.Set<ReservationPayment>().SingleOrDefaultAsync(p => p.Id == paymentId && p.ReservationId == reservation.Id, token)
             ?? throw new SecurityRequestException(404, "Payment not found.", "payment_not_found");
         if (original.IsReversed) throw new SecurityRequestException(409, "Payment is already reversed.", "payment_already_reversed");
         ValidateDeclaredIntent(replacement);
@@ -157,7 +170,7 @@ public sealed class PaymentManagement
             RecordedBy = access.Actor,
             Receiver = replacement.Receiver,
             Method = replacement.Method,
-            Reference = replacement.Reference?.Trim(),
+            Reference = FinancialIdempotency.NormalizeText(replacement.Reference),
             Notes = "Correction of " + original.Id + ": " + reason.Trim(),
             ReversesPaymentId = original.Id,
             EvidenceFileId = replacement.EvidenceFileId,
@@ -168,7 +181,6 @@ public sealed class PaymentManagement
         await RecomputePaymentStatusAsync(reservation, token);
         audit.Record("payment_corrected", "Reservation", reservation.Id);
         await repository.Database.SaveChangesAsync(token);
-        await transaction.CommitAsync(token);
         return ToView(replacementPayment);
     }
 
@@ -183,7 +195,14 @@ public sealed class PaymentManagement
         await repository.Database.Entry(reservation).ReloadAsync(token);
         if (repository.Database.Entry(reservation).State == EntityState.Detached) throw Missing();
         await access.PropertyAsync(reservation.PropertyId, true, token, tracking: false);
-        var payment = await repository.Database.Set<ReservationPayment>().SingleOrDefaultAsync(p => p.Id == paymentId && p.ReservationId == reservationId, token)
+        await FinancialMutationGuard.EnsureClearAsync(repository.Database, reservation.Id, token);
+        throw FinancialMutationGuard.PreparationRequired();
+    }
+
+    internal async Task ReverseLockedAsync(Reservation reservation, Guid paymentId, string reason,
+        CancellationToken token)
+    {
+        var payment = await repository.Database.Set<ReservationPayment>().SingleOrDefaultAsync(p => p.Id == paymentId && p.ReservationId == reservation.Id, token)
             ?? throw new SecurityRequestException(404, "Payment not found.", "payment_not_found");
         if (payment.IsReversed) throw new SecurityRequestException(409, "Payment is already reversed.", "payment_already_reversed");
         if (string.IsNullOrWhiteSpace(reason)) throw new SecurityRequestException(400, "A reversal reason is required.", "payment_reversal_reason_required");
@@ -195,7 +214,6 @@ public sealed class PaymentManagement
         await RecomputePaymentStatusAsync(reservation, token);
         audit.Record("payment_reversed", "Reservation", reservation.Id);
         await repository.Database.SaveChangesAsync(token);
-        await transaction.CommitAsync(token);
     }
 
     internal async Task<FinancialSummaryView> SummaryAsync(Guid reservationId, CancellationToken token)

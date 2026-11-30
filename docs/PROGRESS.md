@@ -488,3 +488,101 @@ The accepted policy keeps property commission changes explicit and historical co
 - Fixed dynamic localization in PaymentSummary and PaymentHistory and added deterministic midpoint rounding for cancellation estimates.
 - Targeted financial suite **97/97**; complete Angular suite **132/132** in 79.31 s. Production build **430.25 kB initial / 115.04 kB transfer** in 26.059 s. Edge regression **13/13**. npm production audit 0; 16 moderate development advisories. `git diff --check` 0 whitespace errors.
 - Full browser reload remains `LIMITATION_REQUIRING_APPROVAL`; no endpoint, table or migration was added. 6.5.7 has not started.
+
+## Phase 6 · Checkpoint 6.5.6-R.0 · 2026-11-30
+
+- The project owner explicitly approved Option B and authorized R.0 audit/design only. The full-browser-reload limitation remains open pending implementation and verification.
+- Initial `main` HEAD `1d97e86d0df05c21d341dd4ed7747f96d02cacfc`, clean status including untracked entries. The 127 changes since the supplied earlier commit are committed in this checkout. Source migration count 13, latest `20261128131537_FinancialIdempotencyIndex`. Shell Node v26.13.1 differs from supported historical v24.15.0.
+- Created the [audit](PHASE_06_5_6_R_TECHNICAL_AUDIT.md), [design](PHASE_06_5_6_R_DURABLE_RECONCILIATION_DESIGN.md) and [acceptance plan](PHASE_06_5_6_R_ACCEPTANCE_PLAN.md). Updated the [checkpoint plan](PHASE_06_CHECKPOINTS.md) and [recovery journal](PHASE_06_RECOVERY.md).
+- R.0 verification covers Git, source contracts, transaction and lock paths, authorization and migration/test inventories. Verified 65 local documentation links, checked trailing whitespace in all three new files and passed `git diff --check` and `git diff --cached --check`. Git reported LF-to-CRLF conversion notices on the three existing journals. No build, test run or database access in R.0. Accepted results above remain historical. Schema, API and application sources were untouched.
+- Next gate requires explicit approval of R.0 and R.1 authorization. Confirm retained-intent access and retention, compatibility cutover and correction DTO. 6.5.7 remains blocked until R.6 acceptance.
+
+## Phase 6 · Checkpoint 6.5.6-R.1 · 2026-11-30
+
+- The owner approved D01–D06. Added the durable registry entity and typed intent codec, EF configuration, updated snapshot, migration `20261130133547_DurableFinancialOperationRegistry` and ten focused tests. Updated migration replay coverage and the [R.1 schema and verification record](PHASE_06_5_6_R1_DURABLE_REGISTRY_PERSISTENCE.md).
+- Verified 14 migrations on fresh disposable LocalDB, legacy 13→14 upgrade, empty Down, and reapplication. Existing synthetic financial and audit snapshots remained identical. SQL verified index contention with two sessions, scope and result FKs, terminal slot release, rowversion advance and transaction rollback. EF reports no pending model changes.
+- Locked restore and solution build passed. The network-authorized NuGet audit reported no vulnerable direct or transitive packages. Windows Application Control blocked the xUnit test assembly before discovery in targeted and complete runs. The documented SQL evidence uses native commands. Historical Angular and backend results remain historical.
+- R.1 is implemented with the xUnit acceptance gate open. R.2 requires the missing suite results and explicit owner approval. Financial runtime integration and browser recovery remain pending. 6.5.7 stays blocked until R.6 acceptance.
+
+### R.1 acceptance recovery · 2026-11-30
+
+- Reproduced Windows Code Integrity rejection of the unsigned test DLL. Events 3077 and 3033 correlate with HRESULT `0x800711C7`. Targeted retry exited 1 in 11.88 s with zero tests discovered or executed. The historical full attempt remains blocked and was not repeated during recovery.
+- Locked restore and rebuild passed with three warnings and zero errors. Standalone NuGet auditing succeeded. EF found no pending model changes, and Git confirmed the existing migration files were unchanged. Reused the verified native SQL results.
+- Added wrong-reservation refund and cancellation assertions to the existing registry FK test. No production source or migration changed. R.1 acceptance awaits an approved test environment. R.2 remains on hold. [Diagnostics and coverage matrix](PHASE_06_5_6_R1_DURABLE_REGISTRY_PERSISTENCE.md#acceptance-recovery--2026-11-30)
+
+
+### R.1 final acceptance evidence review · 2026-11-30
+
+- Confirmed the existing HEAD, 14 migrations and no pending EF model changes. Source preserves the historical tests and contains all ten registry methods and both added same-tenant wrong-reservation assertions.
+- The owner reported an approved-host run. No test results or build provenance were available for review. Native SQL evidence and the historical Windows Code Integrity incident remain recorded. R.1 acceptance remains pending and R.2 has not started. [Final evidence review](PHASE_06_5_6_R1_DURABLE_REGISTRY_PERSISTENCE.md#final-acceptance-evidence-review--2026-11-30)
+
+
+## Phase 6 · Checkpoint 6.5.6-R.2 · 2026-11-30
+
+- The owner accepted R.1 by explicit exception based on successful compilation and native SQL Server verification. The unsigned xUnit assembly remains blocked by Windows Code Integrity. The 171 historical passes remain a historical baseline.
+- Added the internal durable operations service, v1 request fingerprint and mutation guard. Integrated payment, refund, cancellation, correction and reversal. Guarded reservation revision, lifecycle and auxiliary availability writers. Hardened evidence cleanup on uncertain commit. [Code inventory and review](PHASE_06_5_6_R2_ATOMIC_FINANCIAL_INTEGRATION.md)
+- The final solution build passed in 6.36 s with zero errors and two NU1900 warnings. EF CLI 10.0.15 found no pending model changes and listed the existing 14 migrations. No database command was issued against the development catalog. R.2 automated execution was waived and no runtime integration tests ran.
+- R.2 is ready for owner review. R.3 has not started and requires explicit authorization. Browser recovery remains open.
+
+## Phase 6 · Checkpoint 6.5.6-R.3 · 2026-11-30
+
+- The owner approved the Recovery & Reconciliation API after the R.2 internal integration, under the approved lightweight verification policy. R.3 implemented the approved public contract (prepare base, execute, status, discovery, abandon) over the existing internal durable operations protocol; controllers translate typed requests only and no financial execution logic was duplicated.
+- The backend solution build completed with zero errors (remaining diagnostics: two NU1900 NuGet feed-access warnings and one pre-existing xUnit2013 analyzer warning). Static authorization, DTO redaction, tenant isolation, replay, cursor and typed error review passed. No migration, schema or financial rule change resulted; the 14-migration inventory and the development catalog state are unchanged; no database command was issued and the catalog was not reset.
+- Repository hygiene: `git diff --check` reported zero whitespace errors; the EF CLI pending-model check could not be re-executed from the session and was substituted by static snapshot-diff evidence (delta limited to the pre-existing R.1/R.2 registry additions).
+- Automated runtime verification is outstanding (RUNTIME_NOT_VERIFIED). R.4 Angular recovery, the mandatory preparation cutover and the runtime acceptance matrix (R.5) remain pending explicit owner approval. Nothing was staged, committed, pushed or deployed; R.4 has not started.
+
+[Recovery record](PHASE_06_5_6_R3_RECOVERY_API.md)
+
+## Phase 6 · Checkpoint 6.5.6-R.4 · 2026-11-30
+
+- The owner authorized the Angular durable recovery client after accepting R.3. Preserved the interim R.4 typed API client and evolved coordinator; added the shared durable flow and migrated all five production mutation entry points (payment, refund, cancellation, correction, reversal) to the exact R.3 prepare/execute routes with typed intents and authoritative observed context.
+- Added reservation-scoped discovery with generation/scope stale-response protection, fail-closed-write on discovery failure, durable/local state separation, contextual recovery UI (Prepared, Succeeded, DefinitivelyRejected, AbandonedBeforeExecution, another Manager's redacted blocker, unavailable discovery, uncertain result), ownership gating from server intent redaction, evidence separation and FR/EN/AR recovery copy.
+- No backend, schema or migration change; no database command and no cutover activation. Legacy mutation methods remain in API clients but have no production callers; the cutover readiness matrix is recorded in [R.4 durable recovery](PHASE_06_5_6_R4_ANGULAR_DURABLE_RECOVERY.md).
+- `npm run build` under Node 24.15.0 passed (TypeScript and template compilation, zero errors). Initial bundle 430.25 kB raw / 115.05 kB transfer, lazy financial panel about 107.47 kB raw / 18.88 kB transfer, below the 500 kB budget. Static API-contract, isolation and legacy-caller reviews passed.
+- Automated runtime verification remains outstanding. The pre-existing financial specs still assert legacy routes and were left intact; they are red at this contract transition and require fixture migration before a green suite can be claimed. R.5/R.6, cutover and 6.5.7 remain blocked pending explicit owner approval. Nothing was staged, committed, pushed or deployed.
+
+## Phase 6 · Checkpoint 6.5.6-R.4.1 · 2026-11-30
+
+- The owner explicitly approved the mandatory preparation cutover. Fresh legacy payment, refund, cancellation, correction and reversal requests now return HTTP 409 `financial_preparation_required` from `FinancialMutationGuard.PreparationRequired()` in the five shared service wrappers, after authorization and authorized historical replay resolution and before the locked cores used by internal durable execution.
+- Historical equivalent payment/refund keyed and cancellation versioned replays are preserved; already-reversed payments are not treated as correction/reversal replays. Durable execute by exact operation ID, reservations guard, lock ordering, tenant scope, initiator-only execution, redaction, abandonment and commit-uncertainty recovery are unchanged.
+- Localized FR/EN/AR `financial_preparation_required` guidance was added in payment, refund and cancellation dictionaries. No production component calls legacy mutation methods; no fallback or bypass flag exists.
+- `dotnet build HostGrid.slnx --no-restore` passed with 0 errors (two NU1900 feed warnings and one pre-existing xUnit2013 analyzer warning). `npm run build` under Node 24.15.0 passed; initial bundle 430.25 kB raw / 115.05 kB transfer, lazy financial panel 108.61 kB raw / 19.09 kB transfer.
+- Migration inventory remains 14 with latest `20261130133547_DurableFinancialOperationRegistry`; no model/migration change. EF CLI pending-model check is blocked by the existing assembly-load issue and was substituted by static evidence.
+- Runtime verification remains outstanding; the 42 intermediate frontend failures remain unresolved contract-transition verification debt. R.5/R.6, 6.5.7, 6.6 and Phase 7 have not started; nothing was staged, committed, pushed or deployed. [R.4.1 cutover](PHASE_06_5_6_R4_1_MANDATORY_PREPARATION_CUTOVER.md)
+
+## Phase 6 · Checkpoint 6.5.6-R.5 · 2026-11-30
+
+- Statically reviewed durable execution/abandonment, transaction and lock boundaries, four-state transitions, uncertain-commit resolution, all Angular A–K recovery scenarios, mandatory preparation, security/privacy, evidence safety and the unchanged financial reference rules. No architecture, schema or business-rule change was made.
+- **DEFECT_FIXED** · [DurableFinancialOperations](../backend/Services/DurableFinancialOperations.cs) discovery cursor now uses the oldest row of the descending page, eliminating repeated rows on the next page; the active blocker is fetched independently of pagination.
+- **DEFECT_FIXED** · [FinancialPanel](../frontend/src/app/features/bookings/financial-panel.ts) verify/resume/abandon actions now capture organization, reservation and a recovery generation and discard late results/errors after a scope change.
+- `dotnet build HostGrid.slnx --no-restore` passed with 0 errors (one NU1900 warning). `npm run build` under Node 24.15.0 passed; initial bundle 430.25 kB raw / 115.04 kB transfer, lazy financial panel 109.04 kB raw / 19.16 kB transfer.
+- No runtime proof was obtained; the 42 intermediate frontend failures remain open. Acceptance matrix and verification debt are recorded in [R.5 hardening](PHASE_06_5_6_R5_CONCURRENCY_FAILURE_HARDENING.md). R.6, 6.5.7, 6.6 and Phase 7 have not started; nothing was staged, committed, pushed or deployed.
+
+## Phase 6 · Checkpoint 6.5.6-R.6 · 2026-11-30
+
+- R.6 closed the durable reconciliation implementation without new code: D01–D06, the five operation kinds, four persisted states, recovery mechanisms, mandatory preparation and both R.5 corrections were accepted statically. No migration, schema, financial rule, database command, security-policy change or deploy was performed.
+- Final builds passed: `dotnet build HostGrid.slnx --no-restore` with 0 errors (one NU1900 warning); `npm run build` under Node 24.15.0 with zero errors, initial bundle 430.25 kB raw / 115.04 kB transfer and lazy financial panel 109.04 kB raw / 19.16 kB transfer.
+- Production caller audit found no production Angular component using legacy fresh mutation methods; sensitive-information review of changed files found no hardcoded secrets. Migration inventory remains 14 with latest `20261130133547_DurableFinancialOperationRegistry`; `git diff --check` passed and documentation links verified with zero broken links.
+- Implementation acceptance is recorded; runtime verification and production readiness are not established. Historical/current test evidence, risk register and 6.5.7 handoff are in [R.6 final acceptance](PHASE_06_5_6_R6_FINAL_ACCEPTANCE.md). 6.5.7, 6.5.8, 6.5.9, 6.6 and Phase 7 have not started; nothing was staged, committed, pushed or deployed.
+
+## Phase 6 · Checkpoint 6.5.7 · 2026-11-30
+
+- Executed focused runtime checks with the actual ASP.NET Core API, a disposable LocalDB catalog, Mailpit, synthetic data, MFA and rate limiting; HostGridDb was untouched. No application source changed; harnesses remain in `.local-tools`.
+- **VERIFIED_RUNTIME** · five mutations (payment, refund, cancellation, correction, reversal) through prepare/execute; correction returned both result IDs and reversal created no refund; replays reused the same identity without movement.
+- **VERIFIED_RUNTIME** · mandatory preparation returned 409 `financial_preparation_required` for all five fresh legacy mutations; reference journey produced net 900 / commission 180 / owner 720 after cancellation, refund A payable 1,200 and net cash 2,200, refund B payable zero and net cash 1,000; extra 1 MAD was definitively rejected without movement.
+- **VERIFIED_RUNTIME** · API-level lost preparation and execution responses recovered through authoritative discovery; historical cancellation replay reused the same ID; second Manager received redacted status, was denied execution, and safe abandonment fenced the initiator; Owner read 200 / prepare 403; evidence upload/download succeeded on a non-reversed payment and was rejected on a reversed one.
+- Browser-level reload/tab/session/discovery-failure/visual checks and the full durable frontend regression remain unverified; existing test debt was preserved. See [6.5.7 functional acceptance](PHASE_06_5_7_FINANCIAL_FUNCTIONAL_ACCEPTANCE.md). 6.5.8 and later checkpoints have not started; nothing was staged, committed, pushed or deployed.
+
+## Phase 6 · Checkpoint 6.5.8 · 2026-11-30
+
+- Captured actual browser evidence for the financial interface across 1440/1024/768/390/360 px, light/dark and Arabic RTL, plus discovery failure, prepared recovery and recovered successful operation. No application source was changed.
+- Measured local API timings: summary 10.84 ms, payment history 10.53 ms, refund history 9.78 ms, discovery 18.34 ms, preparation 41.79 ms, execution 8.88 ms, lifecycle refresh 11.71 ms. Payloads were 486–1,749 bytes. Production build remains 430.25 kB raw / 115.04 kB transfer, lazy financial panel 109.04 kB raw / 19.16 kB transfer.
+- 14 screenshots were stored under `docs/screenshots/phase658-*.png`. Correction/reversal dialogs, partial refund form, cancellation outcome, fully paid reservation, closed-period conflict and calendar cancellation were not captured and are documented as missing evidence rather than fabricated.
+- No product defect was confirmed; harness-only issues were corrected in `.local-tools`. Runtime browser-level lost response, multi-tab, session and visual checks remain incomplete; nothing was staged, committed, pushed or deployed. See [6.5.8 UI/performance](PHASE_06_5_8_FINANCIAL_UI_PERFORMANCE.md).
+
+## Phase 6 · Checkpoint 6.5.9 · 2026-11-30
+
+- Financial module development acceptance closed. Consolidated matrix, actual 6.5.7/6.5.8 evidence, verified 5,000/3,000/1,000/100 MAD reference journey, mandatory preparation, durable replay/abandonment/second-Manager/Owner/evidence behavior, 14 screenshots, local performance, security/dependency review, Phase 7 deferrals and 6.6 handoff.
+- Final `dotnet restore HostGrid.slnx --locked-mode` and `dotnet build HostGrid.slnx --no-restore` passed with 0 errors (one offline NU1900 warning). Angular under Node 24.15.0 passed; initial bundle 430.25 kB raw / 115.04 kB transfer, lazy financial panel 109.04 kB raw / 19.16 kB transfer. npm production audit 0; full dev audit 16 moderate pre-existing; NuGet no vulnerable packages when sources reachable. No force-fix or dependency upgrade.
+- 14 migrations preserved; no model/migration change; no DB reset; no staging/commit/push/deploy. `git diff --check` passed. Documentation links verified. `.local-tools`, disposable DBs, logs, generated outputs, env and credentials excluded from proposed scope.
+- Proposed message `feat: complete reservation financial management and durable reconciliation`. Owner approves commit separately. Not started: 6.6, 6.7, Phase 7. Full regression, browser recovery, production readiness remain open. See [6.5.9 final acceptance](PHASE_06_5_9_FINAL_FINANCIAL_ACCEPTANCE.md) and [technical debt](TECHNICAL_DEBT.md).

@@ -51,6 +51,18 @@ Correction and replacement requests apply the same rule when the replacement met
 
 Checkpoint 6.5.2-E.7 re-verified this contract in the complete 171/171 SQL regression without changing the DTO, schema or error codes. The intent is validated at request time only: payment-content idempotency compares amount, currency, date, method, receiver, reference, notes and original evidence; a transfer intent on replay is rejected as a conflict; no durable historical intent column exists or is inferred.
 
+## 6.5.6-R.3 recovery and reconciliation API
+
+The Recovery & Reconciliation API is implemented under the approved contract. Base route: `/api/v1/organizations/{organizationId}/reservations/{reservationId}/financial-operations`. Every response, including errors, uses `Cache-Control: no-store`.
+
+- `POST /financial-operations` prepares a durable operation from `{clientRequestId, observedContext, kind, intent}` and returns `201` plus `Location` on new preparation, or `200` on an equivalent repeat including terminal state.
+- `POST /financial-operations/{operationId}/execute` executes the prepared intent by explicit deliberate confirmation and returns the durable receipt.
+- `GET /financial-operations/{operationId}` returns the authoritative status; `includeIntent=true` returns the minimal typed intent only to the initiating Manager while Prepared.
+- `GET /financial-operations?limit&before` returns reservation-scoped discovery with the always-included active entry and bounded terminal history plus an opaque cursor.
+- `POST /financial-operations/{operationId}/abandon` abandons a Prepared operation after the server proved no committed mutation exists.
+
+The intent uses the `kind` discriminator (`RecordPayment`, `RecordRefund`, `CancelReservation`, `CorrectPayment`, `ReversePayment`) selecting a dedicated validated DTO with exactly the approved fields; no body tenant or actor is accepted. Status and discovery carry typed results and the bounded redacted projections described in the [R.3 record](PHASE_06_5_6_R3_RECOVERY_API.md). Runtime verification and the Angular recovery client remain pending.
+
 ## Checkpoint 6.5.3 frontend contract
 
 ## Checkpoint 6.5.5 frontend refund contract
@@ -62,3 +74,11 @@ The refund UI uses `GET .../refunds?page&size`, `POST .../refunds` with exact `R
 The cancellation UI uses `POST .../reservations/{id}/cancel` with exact `version`, `reason`, `initiator`, `retainedFee`, `actualPlatformFees`, `releaseRemainingNights`, `releaseDate` and `acknowledgedWarnings` fields, plus `GET .../cancellation` and `GET .../lifecycle` for authoritative outcome and eligibility. The body keeps the current base64 rowversion; a stale token is shown as `availability_stale` and is never silently refreshed. A divergent replay is reported as `idempotency_conflict` without creating a second cancellation. No cancellation preview endpoint or idempotency header exists, so pre-submit amounts are labelled estimates. See [cancellation management](RESERVATION_CANCELLATIONS.md).
 
 The payment UI consumes only these accepted routes: `GET .../financial-summary`, `GET .../payments?page&size`, `POST .../payments`, `POST .../payments/{id}/reverse`, `POST .../payments/{id}/correct`, and `POST|GET .../payments/{id}/evidence`. `PaymentWrite` keeps `currency: 'MAD'`, exact numeric enum values and the optional `intent`, `evidenceFileId` and `idempotencyKey` fields. The frontend starts every new logical payment with a fresh key, preserves it across an ambiguous retry, sends the same key with unchanged content and never creates a replacement key silently. Correction carries `paymentId`, `replacement` and `reason` in a single atomic request; no separate reversal-plus-create sequence is used. Null summary fields remain null in the DTO and render as localized unknown values. See [payment management](RESERVATION_PAYMENTS.md) and the [financial UI record](RESERVATION_FINANCIAL_UI.md).
+
+## Mandatory preparation cutover (R.4.1)
+
+Fresh legacy payment, refund, cancellation, correction and reversal requests now return **409 `financial_preparation_required`** from the shared mutation services, after authorization and replay resolution. Authorized equivalent keyed payment/refund and versioned cancellation replays are preserved; divergent replays still conflict. New operations must be prepared through `POST .../financial-operations` and explicitly executed by operation ID. Reads, evidence endpoints and nonfinancial lifecycle routes are unaffected. See [R.4.1 cutover](PHASE_06_5_6_R4_1_MANDATORY_PREPARATION_CUTOVER.md).
+
+R.6 consolidated final API acceptance: durable preparation is mandatory for all five fresh mutations, historical equivalent replays are preserved, and runtime acceptance is outstanding. See [R.6 final acceptance](PHASE_06_5_6_R6_FINAL_ACCEPTANCE.md).
+
+6.5.9 closed the financial module for development acceptance with the final matrix, verified reference journey, remaining runtime verification and production-readiness blockers. See [6.5.9 final acceptance](PHASE_06_5_9_FINAL_FINANCIAL_ACCEPTANCE.md) and [technical debt](TECHNICAL_DEBT.md).

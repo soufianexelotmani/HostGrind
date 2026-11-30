@@ -41,6 +41,7 @@ builder.Services.AddScoped(services => new ReservationLifecycle(services.GetRequ
     services.GetRequiredService<AuthenticationRepository>()));
 builder.Services.AddScoped<ReservationEvidence>();
 builder.Services.AddScoped<FinancialEvidence>();
+builder.Services.AddScoped<DurableFinancialOperations>();
 builder.Services.AddScoped(services => new PaymentManagement(
     services.GetRequiredService<ReservationRepository>(),
     services.GetRequiredService<AuthenticationRepository>(),
@@ -91,7 +92,7 @@ builder.Services.AddScoped(services => new CalendarBlockManagement(services.GetR
 builder.Services.AddScoped(services => new PropertyAvailability(services.GetRequiredService<AvailabilityRepository>(),
     services.GetRequiredService<AvailabilityTransactions>(), services.GetRequiredService<PortfolioRepository>(),
     services.GetRequiredService<PortfolioAccess>(), services.GetRequiredService<PortfolioAudit>(),
-    services.GetRequiredService<TimeProvider>()));
+    services.GetRequiredService<TimeProvider>(), services.GetRequiredService<AuthenticationRepository>()));
 builder.Services.AddScoped<PropertyUploadLimit>();
 builder.Services.AddOptions<PropertyStorageOptions>().BindConfiguration("PropertyStorage")
     .Validate(options => options.PhotoBytes is > 0 and <= PropertyStorageOptions.MaxUploadBytes &&

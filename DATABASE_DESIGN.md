@@ -1,5 +1,7 @@
 # Modèle SQL Server — HostGridDb
 
+Le registre `finance.FinancialOperation` étend le modèle de réservation au checkpoint R.1. Il conserve une intention préparée et les références typées du résultat sur la même réservation, avec un seul emplacement préparé par organisation et réservation. Voir le [schéma SQL et les contraintes](docs/PHASE_06_5_6_R1_DURABLE_REGISTRY_PERSISTENCE.md).
+
 Un DbContext, Code First migrations, schémas `identity`, `organization`, `property`, `booking`, `finance`, `expense`, `operation`, `document`, `communication`, `reporting`, `system`. GUID séquentiels (stratégie SQL/EF compatible), nvarchar Unicode, decimal(18,2) montants, decimal(5,2) taux 0–100, date pour nuitées, time pour heures locales, datetime2 UTC pour événements, smallint enums, rowversion sur agrégats modifiables. MAD uniquement. OrganizationId sur entités tenant, FK composites (OrganizationId, Id) pour empêcher références croisées. Restrict delete pour historique ; archivage/annulation, suppression physique seulement données éligibles sans historique. Seed idempotent rôles/types/catégories ; démo fictive uniquement dev/test.
 
 ## Catalogue des entités (colonnes principales, à compléter par conventions)
