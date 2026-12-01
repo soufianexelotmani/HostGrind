@@ -1,0 +1,48 @@
+# 6.6.2 · Owner reservation list & read-only details
+
+## Baseline
+main `8d518afc6ea55a23c94342d9f9dcd59139da391a`; 6.6.1+6.6.1-A preserved uncommitted; 14; latest `20261130133547_DurableFinancialOperationRegistry`; Angular21; actual Node **v26.13.1** + Node24.15.0 via `npm exec --package=node@24.15.0`; no new deps; no staging/commit/push/deploy; no 6.6.3/6.6.4/6.7/Phase7. `RUNTIME_NOT_VERIFIED`. `VERIFIED_BUILD`+`VERIFIED_STATIC`. `frontend`, `OwnerPortal`, `navigation`. `docs`. `AGENTS`. `ARCHITECTURE`. `BUSINESS_RULES`. `OWNER_PORTAL`. `PHASE_06_6_1*`. `RESERVATION_FINANCIAL_API`. `TECHNICAL_DEBT`. `PHASE_06_CHECKPOINTS`. 
+
+## Routes & components
+`/owner/reservations` `OwnerReservationList`; `/owner/reservations/:id` `OwnerReservationDetailPage`; `roleGuard` Owner; `authGuard`; query `organization`. `navigationFor` Owner `reservations` `/owner/reservations`. `PortfolioContext` reused; `PortfolioPage`; `PortfolioApi`; `DataTable`; `PageHeader`; `StatusBadge`; `LoadingSpinner`;`ErrorState`;`EmptyState`; `FormBuilder`; `takeUntilDestroyed`; `effect`;`untracked`. `Preferences`; `Transloco`; `OWNER_RESERVATION_COPY`; `PORTFOLIO_COPY`. `CanManage=false`. `scss`. `RouterLink`. 
+New: `frontend/src/app/features/owners/owner-reservation-api.ts`,`owner-reservation-list.ts`,`owner-reservation-detail.ts`,`owner-reservation-copy.ts`. Modified `app.routes.ts`,`portfolio-context.ts`,`navigation.ts`. Backend `ReservationsController`,`OwnerReservationPortalModels`,`OwnerReservationPortalService`. No `owner-pages` rewrite. 
+
+## OwnerReservationPortalApi (read-only)
+`POST/PUT/PATCH/DELETE` absent. Base `/api/v1/organizations/{organizationId}/owner/reservations` `encodeURIComponent`. 
+- `list(organization, filter, page=1,size=20,sort?)` → `Page<OwnerReservationSummary>` `GET O`. 
+- `detail(organization,id)` → `OwnerReservationDetail`. 
+- `lifecycle(organization,id)` → `OwnerLifecycleView`. 
+- `lifecycleHistory(organization,id,page=1,size=50)` → `Page<OwnerLifecycleEvent>`. 
+`Page{items,total,pageNumber,pageSize}`. `size`1..100. `page`≥1. `reference` no guest. no `ownerId`. 
+**List filters** `property`,`source`,`status`,`paymentStatus`,`arrivalFrom`,`arrivalTo`,`departureFrom`,`departureTo`,`reference`,`sort`,`page`,`size`. UI maps authorized `property`, source `Airbnb|BookingCom|Direct`0/1/2, `ReservationStatus`,`PaymentStatus`, dates ISO; `reference`300ms debounce; pagination reset; `sort`=`arrival`,`departure`,`-departure`,`reference`,`-reference`; default arrival desc + Id. Backend `-arrival`→default but not exposed. property `GET /properties` `size100` `archived=false`, `VisibleProperties`, `PropertyAsync`, no other owner; stale selection cleared; empty. 
+**`OwnerReservationSummary`** `id,reference,propertyId,propertyName,source,checkInDate,checkOutDate,status,paymentStatus,netAmount`. 
+**`OwnerReservationDetail`** `summary,property,adults,children,nightCount,currency,originalGrossAmount,originalPlatformFees,originalNetPlatformRevenue,commissionRateSnapshot,originalCommissionAmount,confirmationDate,actualCheckInAt,actualCheckOutAt,availabilityReleasedFrom,financial,cancellation`. `currency=MAD`. **`OwnerPropertyView`** `id,reference,name,address,city,status`. no guest. 
+**`FinancialSummaryView`** reused backend; frontend existing `PaymentApi` model `commissionAmount`. no duplicate calc. `original*`,`currentNetPlatformRevenue`,`commissionAmount`,`originalCommissionAmount`,`ownerShareBeforeCharges`,`currentGuestAmountDue`,`totalPaymentsReceived`,`totalRefundsExecuted`,`netCashReceived`,`outstandingBalance`,`refundPayable`,`paymentStatus`,`balanceVerified`,`verificationNote`. nullable. no client financial calc. no `ownerShare...`→profit/payout. **`OwnerCancellationView`** `id,initiator,cancelledAt,recordedAt,retainedFee,actualPlatformFees,netCancellationRevenue,cancellationCommission,outstandingBalance,refundPayable,availabilityReleasedFrom`. no `reason`,`recordedBy`. 
+**`OwnerLifecycleView`** `status,businessDate,confirmationDate,confirmedAt,actualCheckInAt,actualCheckOutAt,availabilityReleasedFrom,availabilityReleasedAt`. **`OwnerLifecycleEvent`** `id,action,previousStatus,status,recordedAt,effectiveAt,releasedFrom`. no actor/reason/warnings/actions. `Cancellation` cancellation event. 
+
+## List + details UI
+List table `reference,propertyName,source,arrival,departure,status,paymentStatus,net`; mobile `DataTable`. filters. `unknown`. `mad` `Intl.NumberFormat` `currency:'MAD'`. `null`→`unknown`. `0`→0. `nightCount`. read-only. no financial actions. no mutation. no guest. no `notes`. 
+Detail overview; stay; property; financial original/current/cash; cancellation; read-only `<ol>`. localized status/initiator/source. no raw backend error codes. `loading`;`missing`;`error`;`empty`. `ProblemDetails`. 401/403/404. `retry`. `notAvailable`. 
+**error** `HttpErrorResponse`→`PortfolioPage` `invalid/missing/conflict/error`; localized; no raw. `unknown`. no `PaymentView`. `OwnerPaymentView`/`OwnerRefundView` typed not consumed 6.6.2; no evidence routes. 
+
+## Privacy & TD-027
+O01-O04. no `guestName`,`guest`,`guestId`,`email`,`phone`,`identity`,`notes`,`externalBookingId`,`recordedBy`,`confirmedBy`,`availabilityReleasedBy`,`historicalEnteredBy`,`actorId`,`initiatedBy`,`resolvedBy`,`rowVersion`,`version`,`evidenceFileId`,`idempotencyKey`,`PreparedIntent`,`fingerprint`,`result`,`clientRequestId`,`storageKey`,`contentHash`,`uploaderId`,`cancellationReason`,`releaseReason`,`timestampReason`,`acknowledgedWarnings`,`availableActions`,`warnings`,`historical`,`pricing`,`ownerId`,`organizationId`. `PaymentView`,`RefundView`,`ReservationView`,`CancellationView`,`ReservationLifecycleEvent`. no `get` evidence. no Manager `PaymentApi`/`RefundApi`. no `localStorage` private; `Preferences` only UI; `AuthService` token memory; clear on `auth.user()`/`organization`/id; `generation`;`takeUntilDestroyed`; no stale. `roleGuard`. backend `TenantSecurityMiddleware`,`PropertyAccessHandler`,`EnsureOwner`,`EnsureBookingManager`,`TenantManager`. no `noStore`. 
+**TD-027** `docs/TECHNICAL_DEBT`. `FinancialSummaryView.verificationNote`. `OwnerReservationSummary.reference`,`OwnerPropertyView.reference`. `OwnerCancellationView`. `manager` initiator label allowed. no PDF sanitize **TD-026**. 
+
+## Financial terminology & null
+`original`,`current`,`cash`,`ownerShareBeforeCharges` separate. `ownerShareBeforeCharges` not final profit/payout. `Phase7`. `MAD`. `unknown`. Direct-Net `originalGrossAmount`,`originalPlatformFees`,`currentGuestAmountDue`,`ownerShareBeforeCharges`,`currentNetPlatformRevenue`,`original...`,`originalCommissionAmount`, cancellation `actualPlatformFees`,`netCancellationRevenue`,`cancellationCommission`,`outstandingBalance`,`refundPayable`,`originalNetPlatformRevenue` null→unknown; not zero. no client `??0`. `balanceVerified`. `verificationNote`. `PaymentManagement.SummaryAsync`. `commissionRateSnapshot` captured; original commission preserved; `FinancialSummaryView`. `netAmount`. no Phase7. 
+
+## FR/EN/AR + RTL + responsive + themes
+`Preferences` `en/fr/ar`,`Locale`, `document.dir=rtl` ar, `html.lang`, `Transloco`. `OWNER_RESERVATION_COPY` en/fr/ar merged. `Intl`. `Manrope`/`Tajawal`. no English hardcode UI labels. `StyleUrl portfolio-page`+responsive `owner-reservation-grid`,`table-scroll`. light/dark/system `Preferences`. 1440/1024/768/390/360 **`VERIFIED_STATIC`, not `VERIFIED_VISUAL`**; no Edge screenshot claim. 
+
+## Runtime verification
+**`RUNTIME_NOT_VERIFIED`** no actual Angular+ASP.NET+disposable LocalDB+Mailpit+MFA+OwnerA/B+OrgB+synthetic financial/evidence+Edge/Playwright capture A-L in this bounded checkpoint; no mocked→runtime claim. `owner-pages` 5 passed. `npm test` **132 total; 88 passed;44 failed** existing `refund-ui`,`payment-ui`,`financial-safety`,`cancellation-ui`,`durable`,`lifecycle`, no assertions removed/skipped; not caused claim; not ignore red. `npm test --include owner-pages` 5. `ownerReservation*` no new test. Not `VERIFIED_VISUAL`. 
+A-L: list authorized; open; cross owner denied; cross org; filters; pagination; legacy Manager rejects Owner; privacy scan; Direct-Net unknown; read-only; Manager; logout clear. `VERIFIED_STATIC` `RUNTIME_NOT_VERIFIED`. 
+
+## Build & migration
+`dotnet build HostGrid.slnx --no-restore` 0 errors. full rebuild **1 pre-existing xUnit2013** `ReservationFinancialTests.cs(88,9)` not modified/weakened; incremental 0. Node24.15.0 `npm exec ... npm run build` **0 warnings**. initial **431.54 kB/115.40 kB** baseline 430.25/115.04 <500kB. `owner-reservation-list` **13.82 kB/3.71 kB**; `owner-reservation-detail` **18.85 kB/4.27 kB**. `financial-panel`109.04/19.16 unchanged. `npm ci` not needed no dep. 14. no migration. `git diff --check`. docs579+1. sensitive scan. `dist`. no temp. `npm test` RED. `RUNTIME`. 
+
+## Remaining & 6.6.3 handoff
+`TD-023`,`TD-026`,`TD-028`,`TD-027 resolved`. No `UNRESOLVED` source. no guest. no raw. no actor. `TD-026`. no PDF sanitize. no final. no `PaymentView`/`RefundView`. `CanManage=false`. `readOnly`. `OperationalStatus`. 
+**6.6.3** `GET O/{id}/payments`,`GET O/{id}/refunds`,`FinancialSummaryView`,`OwnerPaymentView`,`OwnerRefundView`,`OwnerCancellationView`, shared evidence `GET .../payments/{paymentId}/evidence`,`GET .../refunds/{refundId}/evidence`,`hasEvidence`, no `evidenceFileId`. no `PaymentView`. no upload. no mutation. `payment-api`,`refund-api`,`payment-models`,`refund-models`,`payment-summary`,`payment-history`,`refund-*`,`FinancialPanel`,`CalendarComponent`,`CalendarBlock`. `OwnerReservationPortalApi`. `OwnerLifecycle`. `Preferences`. `PortfolioContext`. no prohibited. no `PreparedIntent`. `TD-026`. `RUNTIME_NOT_VERIFIED`. `RTL`. `FR/EN/AR`. `MAD`. 
+**Stop.** 

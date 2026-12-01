@@ -1,6 +1,6 @@
 // Numeric values mirror the accepted backend enums. They are transport constants, not business calculations.
 export const PaymentMethod = { Cash: 0, BankTransfer: 1, Card: 2, Other: 3, PlatformPayout: 4 } as const;
-export const SettlementParty = { Manager: 0, Owner: 1, Platform: 3 } as const;
+export const SettlementParty = { Manager: 0, Owner: 1, Guest: 2, Platform: 3, Vendor: 4 } as const;
 export const PaymentIntent = { NewGuestReceipt: 0, ExistingFundsTransfer: 1 } as const;
 export const PaymentStatus = {
   Unpaid: 0, PartiallyPaid: 1, Paid: 2, PartiallyRefunded: 3, Refunded: 4,
@@ -88,7 +88,8 @@ export function methodKey(method: number): string {
 
 export function holderKey(holder: number): string {
   return ({
-    [SettlementParty.Manager]: 'manager', [SettlementParty.Owner]: 'owner', [SettlementParty.Platform]: 'platform',
+    [SettlementParty.Manager]: 'manager', [SettlementParty.Owner]: 'owner', [SettlementParty.Guest]: 'guest',
+    [SettlementParty.Platform]: 'platform', [SettlementParty.Vendor]: 'vendor',
   } as Record<number, string>)[holder] ?? 'unknown';
 }
 

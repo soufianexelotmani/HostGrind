@@ -20,7 +20,7 @@ export interface CalendarView {
   reservationHolds: CalendarHold[]; blockHolds: CalendarHold[];
 }
 export interface CalendarSummary {
-  scheduledArrivals: number; scheduledDepartures: number; occupiedProperties: number;
+  date: string; scheduledArrivals: number; scheduledDepartures: number; occupiedProperties: number;
   availableProperties: number; blockedProperties: number; pendingHeldProperties: number;
 }
 export interface CalendarEvent extends CalendarHold {

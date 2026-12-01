@@ -17,6 +17,7 @@ export class PropertyCalendar {
   readonly language = input.required<string>();
   readonly events = input.required<CalendarEvent[]>();
   readonly holds = input.required<CalendarHold[]>();
+  readonly readonly = input(false);
   readonly windowChanged = output<DateWindow>();
   readonly datesSelected = output<DateWindow>();
   readonly eventSelected = output<CalendarEvent>();
@@ -27,7 +28,7 @@ export class PropertyCalendar {
     direction: this.language() === 'ar' ? 'rtl' : 'ltr', timeZone: 'UTC', initialDate: this.day(), now: () => businessToday(),
     initialView: 'dayGridMonth', headerToolbar: { start: 'prev,next today', center: 'title', end: 'dayGridDay,dayGridWeek,dayGridMonth' },
     editable: false, eventStartEditable: false, eventDurationEditable: false,
-    selectable: true, dayMaxEvents: true, height: 'auto',
+    selectable: !this.readonly(), dayMaxEvents: true, height: 'auto',
     datesSet: change => this.windowChanged.emit({ startDate: change.startStr.slice(0, 10), endDate: change.endStr.slice(0, 10) }),
     select: selection => this.datesSelected.emit({ startDate: selection.startStr.slice(0, 10), endDate: selection.endStr.slice(0, 10) }),
     eventClick: info => {

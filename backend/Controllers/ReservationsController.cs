@@ -2,6 +2,7 @@ using System.Text.Json;
 using FluentValidation;
 using HostGrid.Api.DTOs.Booking;
 using HostGrid.Api.DTOs.Properties;
+using HostGrid.Api.Security;
 using HostGrid.Api.Services;
 using HostGrid.Api.Validators;
 using Microsoft.AspNetCore.Authorization;
@@ -100,7 +101,9 @@ public sealed class ReservationsController(ReservationManagement reservations, R
         return NoContent();
     }
 
+    /// <summary>Manager-private payment history. Owners must use the minimized GET .../owner/reservations/{id}/payments projection.</summary>
     [HttpGet("{id:guid}/payments")]
+    [Authorize(Policy = SecurityPolicies.TenantManager)]
     public Task<IReadOnlyList<PaymentView>> Payments(Guid id, [FromQuery] int page = 1, [FromQuery] int size = 20, CancellationToken token = default)
         => payments.ListAsync(id, page, size, token);
 
@@ -134,7 +137,9 @@ public sealed class ReservationsController(ReservationManagement reservations, R
         return result is null ? NotFound() : Ok(result);
     }
 
+    /// <summary>Manager-private refund history. Owners must use the minimized GET .../owner/reservations/{id}/refunds projection.</summary>
     [HttpGet("{id:guid}/refunds")]
+    [Authorize(Policy = SecurityPolicies.TenantManager)]
     public Task<IReadOnlyList<RefundView>> Refunds(Guid id, [FromQuery] int page = 1, [FromQuery] int size = 20, CancellationToken token = default)
         => refunds.ListAsync(id, page, size, token);
 
@@ -198,6 +203,8 @@ public sealed class ReservationsController(ReservationManagement reservations, R
     public async Task<IActionResult> Evidence(Guid id, CancellationToken token)
     {
         var file = await reservations.EvidenceAsync(id, token);
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
         return File(file.Content, "application/pdf", file.Name, enableRangeProcessing: true);
     }
 }

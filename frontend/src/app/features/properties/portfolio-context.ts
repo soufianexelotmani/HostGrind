@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { Preferences } from '../../core/config/preferences';
 import { PORTFOLIO_COPY } from './portfolio-copy';
+import { OWNER_RESERVATION_COPY } from '../owners/owner-reservation-copy';
 import { PortfolioApi } from './portfolio-api';
 
 @Injectable()
@@ -27,7 +28,9 @@ export class PortfolioContext {
     const languages = ['en', 'fr', 'ar'] as const;
     await Promise.all(languages.map(language => firstValueFrom(this.translations.load(language))));
     for (const language of languages)
-      this.translations.setTranslation({ portfolio: PORTFOLIO_COPY[language] }, language, { merge: true, emitChange: false });
+      this.translations.setTranslation(
+        { portfolio: { ...PORTFOLIO_COPY[language], ...OWNER_RESERVATION_COPY[language] } },
+        language, { merge: true, emitChange: false });
 
     if (this.role === 'SuperAdmin') {
       const organizations: { id: string; name: string }[] = [];
@@ -46,7 +49,7 @@ export class PortfolioContext {
       ? requested : this.choices()[0]?.id ?? '');
   }
 
-  link(area: 'properties' | 'owners', id?: string): string {
+  link(area: 'properties' | 'owners' | 'reservations', id?: string): string {
     return '/' + this.workspace + '/' + area + (id ? '/' + id : '');
   }
 }

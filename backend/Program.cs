@@ -76,6 +76,7 @@ builder.Services.AddScoped<PortfolioRepository>();
 builder.Services.AddScoped<PortfolioAccess>();
 builder.Services.AddScoped<PortfolioAudit>();
 builder.Services.AddScoped<OwnerPortfolioService>();
+builder.Services.AddScoped<OwnerReservationPortalService>();
 builder.Services.AddScoped<PropertyPortfolioService>();
 builder.Services.AddScoped<PropertyConfigurationService>();
 builder.Services.AddScoped<PropertyPricing>();

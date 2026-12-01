@@ -33,8 +33,8 @@ const menus: Record<WorkspaceRole, readonly NavigationItem[]> = {
   ],
   Owner: [
     { label: 'dashboard', icon: LayoutDashboard, route: '/owner' },
-    { label: 'myProperties', icon: House, route: '/owner/properties' }, { label: 'reservations', icon: ClipboardList },
-    { label: 'calendar', icon: CalendarDays }, { label: 'myRevenue', icon: Wallet },
+    { label: 'myProperties', icon: House, route: '/owner/properties' }, { label: 'reservations', icon: ClipboardList, route: '/owner/reservations' },
+    { label: 'calendar', icon: CalendarDays, route: '/owner/calendar' }, { label: 'myRevenue', icon: Wallet },
     { label: 'myExpenses', icon: Receipt }, { label: 'myPayouts', icon: Banknote },
     { label: 'interventions', icon: ClipboardCheck }, { label: 'documents', icon: FileText },
     { label: 'myRequests', icon: Bell }, { label: 'myReports', icon: ChartNoAxesCombined },

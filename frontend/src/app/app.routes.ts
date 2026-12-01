@@ -9,6 +9,9 @@ const propertyDetails = () => import('./features/properties/property-details').t
 const ownerList = () => import('./features/owners/owner-pages').then(module => module.OwnerList);
 const ownerDetails = () => import('./features/owners/owner-pages').then(module => module.OwnerDetails);
 const ownerForm = () => import('./features/owners/owner-pages').then(module => module.OwnerForm);
+const ownerReservationList = () => import('./features/owners/owner-reservation-list').then(module => module.OwnerReservationList);
+const ownerReservationDetail = () => import('./features/owners/owner-reservation-detail').then(module => module.OwnerReservationDetailPage);
+const ownerCalendar = () => import('./features/calendar/owner-calendar-page').then(module => module.OwnerCalendarPage);
 const calendar = () => import('./features/calendar/calendar-page').then(module => module.CalendarPage);
 
 function portfolio(path: string, role: 'Manager' | 'Owner' | 'SuperAdmin'): Routes {
@@ -16,7 +19,9 @@ function portfolio(path: string, role: 'Manager' | 'Owner' | 'SuperAdmin'): Rout
     ({ path: path + '/' + suffix, canActivate: [roleGuard], data: { role }, loadComponent });
   const read = [route('properties', propertyList)];
   const detail = route('properties/:id', propertyDetails);
-  if (role === 'Owner') return [...read, detail];
+  if (role === 'Owner') return [...read, detail,
+    route('calendar', ownerCalendar), route('calendar/:propertyId', ownerCalendar),
+    route('reservations', ownerReservationList), route('reservations/:id', ownerReservationDetail)];
   return [...read, route('properties/new', propertyForm), route('properties/:id/edit', propertyForm), detail,
     route('owners', ownerList), route('owners/new', ownerForm), route('owners/:id/edit', ownerForm), route('owners/:id', ownerDetails)];
 }
